@@ -128,6 +128,69 @@
        * fin. Les gestionnaires existants reçoivent le même `e.target.value`
        * qu'avant et n'ont rien à changer.
        */
+      /*
+       * Les rôles tenus par des acteurs.
+       *
+       * Liste fermée : ce sont les personnages de la soirée, pas des entrées
+       * qu'on ajoute au gré du casting. Ce qui varie, c'est qui les tient —
+       * et combien de rôles restent vacants.
+       *
+       * `famille` relie les rôles interchangeables. Une réplique adressée au
+       * croupier 3 un soir où il n'y a que deux croupiers ne se perd pas :
+       * elle remonte au croupier 2, puis au 1. C'est la seule souplesse, et
+       * elle ne marche que dans ce sens — le croupier 1 existe toujours.
+       */
+      const ROLES_ACTEURS = [
+        { cle: "croupier1", nom: "Croupier 1", famille: "croupier" },
+        { cle: "croupier2", nom: "Croupier 2", famille: "croupier" },
+        { cle: "croupier3", nom: "Croupier 3", famille: "croupier" },
+        { cle: "barman", nom: "Barman" },
+        { cle: "securite1", nom: "Sécurité 1", famille: "securite" },
+        { cle: "securite2", nom: "Sécurité 2", famille: "securite" },
+        { cle: "mangouste", nom: "La Mangouste" },
+        { cle: "trafiquant", nom: "Le Trafiquant" },
+        { cle: "banquier", nom: "Le Banquier" },
+        { cle: "financier", nom: "Le Financier" },
+        { cle: "pleureuse", nom: "La Pleureuse" }
+      ];
+
+      /*
+       * Les deux fusions possibles.
+       *
+       * Un acteur en moins ne retire pas un personnage : il en tient deux. Le
+       * premier rôle de la paire porte le prénom, le second s'y rattache —
+       * ainsi une réplique adressée au financier arrive bien chez la personne
+       * qui fait aussi le banquier, sans que rien ne soit à retoucher dans
+       * les discussions.
+       */
+      const FUSIONS_ROLES = [
+        {
+          cle: "argent",
+          nom: "Banquier & Financier",
+          roles: ["banquier", "financier"]
+        },
+        {
+          cle: "trafic",
+          nom: "Mangouste & Trafiquant",
+          roles: ["mangouste", "trafiquant"]
+        }
+      ];
+
+      const libelleRoleActeur = (cle) =>
+        (ROLES_ACTEURS.find((r) => r.cle === cle) || {}).nom || "";
+
+      // Ce que la fiche écrit en face de « TU ENVOIES VERS ». Un prénom dans
+      // le cas courant ; les trois autres cas sont des phrases, parce qu'un
+      // acteur qui lit sa feuille en soirée ne doit pas avoir à deviner.
+      const texteDestination = (d) => {
+        if (!d || d.genre === "fin") return "fin de chaîne — garde l'information";
+        if (d.genre === "personne")
+          return "PERSONNE — " + d.role + " n'est pas tenu ce soir";
+        if (d.genre === "soi")
+          return "c'est toi (" + d.role + ") — enchaîne toi-même";
+        return String(d.prenom || "").toUpperCase() + " (" + d.role + ")";
+      };
+
       function ChampSaisie({ value, onChange, multiligne, style, ...reste }) {
         const [brouillon, setBrouillon] = React.useState(null);
         // Échap efface le brouillon puis sort du champ — et sortir du champ,
@@ -2891,6 +2954,221 @@
         const [glisseChamp, setGlisseChamp] = React.useState(null);
         const [qteImpr, setQteImpr] = React.useState(5);
         const [chequesImprimerie, setChequesImprimerie] = React.useState([]);
+
+        /*
+         * Le casting du soir, et les discussions.
+         *
+         * Partagés par la base : on prépare les discussions tranquillement
+         * sur un ordinateur, on remplit les prénoms le jour même sur un
+         * autre, et on imprime depuis celui qui est branché à l'imprimante.
+         *
+         * `casting` va d'une clé de rôle vers un prénom. Un rôle sans prénom
+         * n'est tenu par personne.
+         * `fusionsCasting` dit lesquelles des deux fusions sont actives.
+         * `discussions` est la matière : une suite de scènes, chacune faite
+         * d'étapes attribuées à des rôles.
+         */
+        const [casting, setCasting] = useEtatPartage("castingActeurs", {});
+        const [fusionsCasting, setFusionsCasting] = useEtatPartage(
+          "castingFusions",
+          {}
+        );
+        const [discussions, setDiscussions] = useEtatPartage(
+          "discussionsActeurs",
+          []
+        );
+
+        /*
+         * ===== De la clé d'un rôle au prénom de qui le tient =====
+         *
+         * Tout le reste de la fonctionnalité repose sur ces quelques
+         * fonctions. Les discussions parlent en rôles — « le croupier 2 dit
+         * ceci, puis envoie vers le barman » — et ne savent rien du casting.
+         * C'est ici qu'on traduit, et ici seulement, pour que les deux
+         * souplesses demandées se règlent sans toucher aux textes :
+         *
+         *   - la fusion : deux personnages, une personne ;
+         *   - le rôle vacant : la réplique remonte dans sa famille.
+         */
+
+        // La fusion active qui contient ce rôle, s'il y en a une.
+        const fusionDuRole = (cle) =>
+          FUSIONS_ROLES.find(
+            (f) => (fusionsCasting || {})[f.cle] && f.roles.indexOf(cle) !== -1
+          );
+
+        // Le rôle qui porte le prénom. Dans une fusion, c'est le premier des
+        // deux : « financier » et « banquier » désignent alors la même fiche.
+        const rolePorteur = (cle) => {
+          const f = fusionDuRole(cle);
+          return f ? f.roles[0] : cle;
+        };
+
+        /*
+         * Le prénom saisi pour ce rôle.
+         *
+         * Dans une fusion, on accepte le prénom de l'un ou de l'autre : si la
+         * fusion est cochée après coup, le prénom déjà tapé en face du
+         * second rôle ne doit pas disparaître des fiches.
+         */
+        const prenomDuRole = (cle) => {
+          const f = fusionDuRole(cle);
+          const aEssayer = f ? f.roles : [cle];
+          for (let i = 0; i < aEssayer.length; i++) {
+            const v = String((casting || {})[aEssayer[i]] || "").trim();
+            if (v) return v;
+          }
+          return "";
+        };
+
+        /*
+         * Le remplaçant d'un rôle vacant : le précédent de sa famille.
+         *
+         * Croupier 3 → croupier 2 → croupier 1. Sécurité 2 → sécurité 1. Un
+         * rôle sans famille n'a pas de remplaçant : s'il n'est pas tenu, ses
+         * répliques n'ont personne, et on le dit à l'organisateur au lieu de
+         * les faire dire par n'importe qui.
+         */
+        const roleSuppleant = (cle) => {
+          const r = ROLES_ACTEURS.find((x) => x.cle === cle);
+          if (!r || !r.famille) return "";
+          const freres = ROLES_ACTEURS.filter((x) => x.famille === r.famille);
+          const i = freres.findIndex((x) => x.cle === cle);
+          return i > 0 ? freres[i - 1].cle : "";
+        };
+
+        /*
+         * Qui tient effectivement ce rôle ce soir.
+         *
+         * Rend la clé du rôle qui porte le prénom — après fusion et après
+         * remontée dans la famille — ou une chaîne vide si personne. Le
+         * garde-fou `vus` évite de tourner en rond si la liste des rôles
+         * venait à être mal reliée.
+         */
+        const roleTenuPar = (cle) => {
+          const vus = {};
+          let c = rolePorteur(cle);
+          while (c && !vus[c]) {
+            vus[c] = true;
+            if (prenomDuRole(c)) return rolePorteur(c);
+            c = rolePorteur(roleSuppleant(c));
+          }
+          return "";
+        };
+
+        // Le nom à écrire sur la fiche : la fusion se présente comme un seul
+        // personnage, « Banquier & Financier ».
+        const libelleTenu = (cle) => {
+          const f = fusionDuRole(cle);
+          return f ? f.nom : libelleRoleActeur(cle);
+        };
+
+        /*
+         * Les acteurs présents, une entrée par personne.
+         *
+         * Une fusion ne sort qu'une fois : c'est une seule fiche à imprimer,
+         * pas deux. L'ordre suit celui des rôles, pour que les fiches
+         * sortent toujours dans le même ordre d'une impression sur l'autre.
+         */
+        const acteursPresents = () => {
+          const vus = {};
+          const liste = [];
+          ROLES_ACTEURS.forEach((r) => {
+            const p = rolePorteur(r.cle);
+            if (vus[p]) return;
+            const prenom = prenomDuRole(p);
+            if (!prenom) return;
+            vus[p] = true;
+            liste.push({ cle: p, prenom: prenom, role: libelleTenu(p) });
+          });
+          return liste;
+        };
+
+        /*
+         * Les étapes qui reviennent à une personne, toutes discussions
+         * confondues.
+         *
+         * Chaque étape est rendue avec de quoi écrire le bloc de la fiche :
+         * son rang dans la discussion, et ce qu'il faut dire du destinataire.
+         */
+        const etapesDeLActeur = (cleActeur) => {
+          const sorties = [];
+          (discussions || []).forEach((d) => {
+            (d.etapes || []).forEach((e, i) => {
+              if (roleTenuPar(e.role) !== cleActeur) return;
+              const vers = String(e.vers || "");
+              const tenuVers = vers ? roleTenuPar(vers) : "";
+              sorties.push({
+                discussionId: String(d.id || "?"),
+                discussionNom: String(d.nom || ""),
+                numero: i + 1,
+                quand: String(e.quand || ""),
+                dire: String(e.dire || ""),
+                // Trois cas, et le troisième compte autant que les autres :
+                // après une fusion, on peut s'envoyer la balle à soi-même.
+                destination: !vers
+                  ? { genre: "fin" }
+                  : !tenuVers
+                  ? { genre: "personne", role: libelleRoleActeur(vers) }
+                  : tenuVers === cleActeur
+                  ? { genre: "soi", role: libelleTenu(tenuVers) }
+                  : {
+                      genre: "autre",
+                      prenom: prenomDuRole(tenuVers),
+                      role: libelleTenu(tenuVers)
+                    }
+              });
+            });
+          });
+          return sorties;
+        };
+
+        // Les étapes que personne ne peut dire : un rôle sans titulaire et
+        // sans remplaçant possible. Aucune discussion n'étant optionnelle,
+        // c'est un défaut de casting, et il doit se voir avant la soirée.
+        const etapesOrphelines = () => {
+          const sorties = [];
+          (discussions || []).forEach((d) => {
+            (d.etapes || []).forEach((e, i) => {
+              if (roleTenuPar(e.role)) return;
+              sorties.push({
+                discussionId: String(d.id || "?"),
+                numero: i + 1,
+                role: libelleRoleActeur(e.role) || "rôle non choisi"
+              });
+            });
+          });
+          return sorties;
+        };
+
+        // Une discussion neuve prend la première lettre libre.
+        const lettreLibre = () => {
+          const prises = (discussions || []).map((d) => String(d.id || ""));
+          for (let i = 0; i < 26; i++) {
+            const l = String.fromCharCode(65 + i);
+            if (prises.indexOf(l) === -1) return l;
+          }
+          return String((discussions || []).length + 1);
+        };
+
+        // Modifier une discussion ou une de ses étapes, sans toucher au reste.
+        const majDiscussion = (index, champs) =>
+          setDiscussions((prec) =>
+            (prec || []).map((d, i) => (i === index ? { ...d, ...champs } : d))
+          );
+        const majEtape = (index, iEtape, champs) =>
+          setDiscussions((prec) =>
+            (prec || []).map((d, i) =>
+              i !== index
+                ? d
+                : {
+                    ...d,
+                    etapes: (d.etapes || []).map((e, k) =>
+                      k === iEtape ? { ...e, ...champs } : e
+                    )
+                  }
+            )
+          );
 
         // Calculs globaux & Check Statuts
         const timeNow = Date.now();
@@ -6501,6 +6779,11 @@
                   {
                     titre: "Organisation",
                     entrees: [
+                      {
+                        cle: "fiches",
+                        libelle: "🎭 Fiches des acteurs",
+                        couleur: "#6D4C41"
+                      },
                       { cle: "admin", libelle: "🛠️ Admin & Config", couleur: "#333" }
                     ]
                   },
@@ -6570,6 +6853,707 @@
                     </div>
                   </div>
                 ))}
+              </div>
+            </div>
+          );
+        }
+
+
+        // --- 1 bis. LES FICHES DES ACTEURS ---
+        /*
+         * Former les acteurs, le jour même.
+         *
+         * Trois temps, dans l'ordre où l'on s'en sert : on dit qui est là, on
+         * tient à jour les discussions, et on imprime une feuille par
+         * personne avec les prénoms déjà résolus. Rien à écrire à la main sur
+         * les fiches : le casting change, on réimprime.
+         */
+        if (interfaceActive === "fiches") {
+          const presents = acteursPresents();
+          const orphelines = etapesOrphelines();
+          const basculerFusion = (f) => {
+            const actif = !(fusionsCasting || {})[f.cle];
+            setFusionsCasting((prec) => ({ ...(prec || {}), [f.cle]: actif }));
+            // Une seule personne, donc une seule fiche : le prénom remonte
+            // sur le premier rôle de la paire et le second se vide, pour
+            // qu'on ne garde pas deux noms là où il n'y en a qu'un.
+            if (actif)
+              setCasting((prec) => {
+                const d = { ...(prec || {}) };
+                const a = String(d[f.roles[0]] || "").trim();
+                const b = String(d[f.roles[1]] || "").trim();
+                if (!a && b) d[f.roles[0]] = b;
+                if (b) d[f.roles[1]] = "";
+                return d;
+              });
+          };
+          const styleChamp = {
+            width: "100%",
+            padding: "8px",
+            background: "#333",
+            color: "#fff",
+            border: "1px solid #555",
+            borderRadius: "6px",
+            boxSizing: "border-box"
+          };
+          const styleSelect = { ...styleChamp, padding: "7px" };
+          const titreBloc = {
+            color: "#888",
+            fontSize: "0.72rem",
+            letterSpacing: "1.5px",
+            textTransform: "uppercase",
+            marginBottom: "10px",
+            borderBottom: "1px solid #333",
+            paddingBottom: "4px"
+          };
+
+          return (
+            <div style={{ padding: "25px", maxWidth: "1000px", margin: "0 auto" }}>
+              <div
+                className="no-print"
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "10px"
+                }}
+              >
+                <h1 style={{ color: "#A1887F", margin: 0 }}>
+                  🎭 Fiches des acteurs
+                </h1>
+                <button
+                  onClick={() => setInterfaceActive("menu")}
+                  style={{
+                    padding: "10px 18px",
+                    background: "#555",
+                    color: "#fff",
+                    border: "none",
+                    borderRadius: "8px",
+                    fontWeight: "bold",
+                    cursor: "pointer"
+                  }}
+                >
+                  🔙 Retour au menu
+                </button>
+              </div>
+
+              {/* ---------- Le casting ---------- */}
+              <div
+                className="no-print"
+                style={{
+                  background: "#222",
+                  padding: "20px",
+                  borderRadius: "12px",
+                  border: "2px dashed #A1887F",
+                  marginTop: "20px"
+                }}
+              >
+                <div style={titreBloc}>1 · Qui est là ce soir</div>
+                <p style={{ color: "#999", fontSize: "0.82rem", margin: "0 0 14px" }}>
+                  Un prénom en face de chaque rôle tenu. Laissez vide ce que
+                  personne ne tient : les répliques du croupier 3 absent
+                  remontent au croupier 2, puis au croupier 1 — pareil pour la
+                  sécurité. Les autres rôles n'ont pas de remplaçant, et un
+                  avertissement le dira plus bas.
+                </p>
+
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "10px",
+                    flexWrap: "wrap",
+                    marginBottom: "16px"
+                  }}
+                >
+                  {FUSIONS_ROLES.map((f) => {
+                    const actif = !!(fusionsCasting || {})[f.cle];
+                    return (
+                      <button
+                        key={f.cle}
+                        onClick={() => basculerFusion(f)}
+                        style={{
+                          padding: "8px 14px",
+                          background: actif ? "#6D4C41" : "#333",
+                          color: actif ? "#fff" : "#999",
+                          border: "1px solid " + (actif ? "#A1887F" : "#555"),
+                          borderRadius: "20px",
+                          fontWeight: "bold",
+                          fontSize: "0.82rem",
+                          cursor: "pointer"
+                        }}
+                      >
+                        {actif ? "🔗 " : "⭘ "}
+                        {f.nom}
+                      </button>
+                    );
+                  })}
+                  <div
+                    style={{
+                      color: "#777",
+                      fontSize: "0.78rem",
+                      alignSelf: "center"
+                    }}
+                  >
+                    Fusionner : une seule personne tient les deux rôles.
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+                    gap: "10px"
+                  }}
+                >
+                  {ROLES_ACTEURS.filter((r) => {
+                    const f = fusionDuRole(r.cle);
+                    return !f || f.roles[0] === r.cle;
+                  }).map((r) => {
+                    const porteur = rolePorteur(r.cle);
+                    const tenu = !!prenomDuRole(porteur);
+                    return (
+                      <div key={r.cle}>
+                        <label
+                          style={{
+                            fontSize: "0.78rem",
+                            color: tenu ? "#ccc" : "#777"
+                          }}
+                        >
+                          {libelleTenu(r.cle)}
+                        </label>
+                        <ChampSaisie
+                          value={prenomDuRole(porteur)}
+                          onChange={(e) =>
+                            setCasting((prec) => ({
+                              ...(prec || {}),
+                              [porteur]: e.target.value
+                            }))
+                          }
+                          placeholder="personne"
+                          aria-label={"Acteur pour " + libelleTenu(r.cle)}
+                          style={{
+                            ...styleChamp,
+                            borderColor: tenu ? "#6D4C41" : "#444"
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div
+                  style={{
+                    marginTop: "14px",
+                    color: "#A1887F",
+                    fontWeight: "bold",
+                    fontSize: "0.9rem"
+                  }}
+                >
+                  {presents.length} acteur{presents.length > 1 ? "s" : ""} —{" "}
+                  {presents.length} fiche{presents.length > 1 ? "s" : ""} à
+                  imprimer
+                </div>
+              </div>
+
+              {/* ---------- Les discussions ---------- */}
+              <div
+                className="no-print"
+                style={{
+                  background: "#222",
+                  padding: "20px",
+                  borderRadius: "12px",
+                  border: "2px dashed #455A64",
+                  marginTop: "20px"
+                }}
+              >
+                <div style={titreBloc}>2 · Les discussions</div>
+                <p style={{ color: "#999", fontSize: "0.82rem", margin: "0 0 14px" }}>
+                  Une discussion, ses étapes dans l'ordre. Chaque étape dit
+                  quel rôle parle, à quel moment, ce qu'il dit, et vers quel
+                  rôle il envoie. Les prénoms, eux, ne s'écrivent jamais ici —
+                  ils sont posés à l'impression d'après le casting.
+                </p>
+
+                {(discussions || []).length === 0 && (
+                  <div
+                    style={{
+                      color: "#777",
+                      fontStyle: "italic",
+                      marginBottom: "12px"
+                    }}
+                  >
+                    Aucune discussion pour l'instant.
+                  </div>
+                )}
+
+                {(discussions || []).map((d, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      background: "#1a1a1a",
+                      borderRadius: "10px",
+                      padding: "14px",
+                      marginBottom: "14px",
+                      borderLeft: "4px solid #455A64"
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "10px",
+                        alignItems: "flex-end",
+                        flexWrap: "wrap"
+                      }}
+                    >
+                      <div style={{ width: "70px" }}>
+                        <label style={{ fontSize: "0.72rem", color: "#888" }}>
+                          Lettre
+                        </label>
+                        <ChampSaisie
+                          value={d.id}
+                          onChange={(e) =>
+                            majDiscussion(i, {
+                              id: String(e.target.value || "")
+                                .toUpperCase()
+                                .slice(0, 3)
+                            })
+                          }
+                          aria-label={"Lettre de la discussion " + (i + 1)}
+                          style={{ ...styleChamp, textAlign: "center" }}
+                        />
+                      </div>
+                      <div style={{ flex: 1, minWidth: "180px" }}>
+                        <label style={{ fontSize: "0.72rem", color: "#888" }}>
+                          Titre de la discussion
+                        </label>
+                        <ChampSaisie
+                          value={d.nom}
+                          onChange={(e) => majDiscussion(i, { nom: e.target.value })}
+                          placeholder="Le cargo de mardi"
+                          aria-label={"Titre de la discussion " + (i + 1)}
+                          style={styleChamp}
+                        />
+                      </div>
+                      <button
+                        onClick={() => {
+                          if (
+                            !confirm(
+                              "Supprimer la discussion " +
+                                (d.id || "") +
+                                " et ses " +
+                                (d.etapes || []).length +
+                                " étape(s) ?"
+                            )
+                          )
+                            return;
+                          setDiscussions((prec) =>
+                            (prec || []).filter((x, k) => k !== i)
+                          );
+                        }}
+                        style={{
+                          padding: "8px 12px",
+                          background: "#B71C1C",
+                          color: "#fff",
+                          border: "none",
+                          borderRadius: "6px",
+                          cursor: "pointer"
+                        }}
+                      >
+                        🗑️
+                      </button>
+                    </div>
+
+                    {(d.etapes || []).map((e, k) => {
+                      const tenu = roleTenuPar(e.role);
+                      return (
+                        <div
+                          key={k}
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns:
+                              "34px minmax(130px, 1fr) minmax(150px, 1.4fr) minmax(170px, 2fr) minmax(130px, 1fr) 36px",
+                            gap: "8px",
+                            alignItems: "center",
+                            marginTop: "10px",
+                            paddingTop: "10px",
+                            borderTop: "1px solid #333"
+                          }}
+                        >
+                          <div
+                            style={{
+                              color: "#455A64",
+                              fontWeight: "bold",
+                              textAlign: "center"
+                            }}
+                          >
+                            {(d.id || "?") + (k + 1)}
+                          </div>
+                          <select
+                            value={e.role || ""}
+                            onChange={(ev) =>
+                              majEtape(i, k, { role: ev.target.value })
+                            }
+                            aria-label={"Rôle de l'étape " + (d.id || "?") + (k + 1)}
+                            style={{
+                              ...styleSelect,
+                              borderColor: tenu ? "#555" : "#EF5350"
+                            }}
+                          >
+                            <option value="">— qui parle ?</option>
+                            {ROLES_ACTEURS.map((r) => (
+                              <option key={r.cle} value={r.cle}>
+                                {r.nom}
+                              </option>
+                            ))}
+                          </select>
+                          <ChampSaisie
+                            value={e.quand}
+                            onChange={(ev) =>
+                              majEtape(i, k, { quand: ev.target.value })
+                            }
+                            placeholder="quand : on te parle du cargo"
+                            aria-label={"Déclencheur de l'étape " + (d.id || "?") + (k + 1)}
+                            style={styleChamp}
+                          />
+                          <ChampSaisie
+                            value={e.dire}
+                            onChange={(ev) =>
+                              majEtape(i, k, { dire: ev.target.value })
+                            }
+                            multiligne
+                            placeholder="ce qu'il dit"
+                            aria-label={"Réplique de l'étape " + (d.id || "?") + (k + 1)}
+                            style={{ ...styleChamp, minHeight: "38px" }}
+                          />
+                          <select
+                            value={e.vers || ""}
+                            onChange={(ev) =>
+                              majEtape(i, k, { vers: ev.target.value })
+                            }
+                            aria-label={"Destinataire de l'étape " + (d.id || "?") + (k + 1)}
+                            style={styleSelect}
+                          >
+                            <option value="">— fin de chaîne</option>
+                            {ROLES_ACTEURS.map((r) => (
+                              <option key={r.cle} value={r.cle}>
+                                vers {r.nom}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            onClick={() =>
+                              setDiscussions((prec) =>
+                                (prec || []).map((x, n) =>
+                                  n !== i
+                                    ? x
+                                    : {
+                                        ...x,
+                                        etapes: (x.etapes || []).filter(
+                                          (y, m) => m !== k
+                                        )
+                                      }
+                                )
+                              )
+                            }
+                            style={{
+                              padding: "6px",
+                              background: "#444",
+                              color: "#EF5350",
+                              border: "none",
+                              borderRadius: "6px",
+                              cursor: "pointer"
+                            }}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      );
+                    })}
+
+                    <button
+                      onClick={() =>
+                        majDiscussion(i, {
+                          etapes: [
+                            ...(d.etapes || []),
+                            { role: "", quand: "", dire: "", vers: "" }
+                          ]
+                        })
+                      }
+                      style={{
+                        marginTop: "12px",
+                        padding: "7px 13px",
+                        background: "#37474F",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: "6px",
+                        cursor: "pointer",
+                        fontSize: "0.85rem"
+                      }}
+                    >
+                      + Ajouter une étape
+                    </button>
+                  </div>
+                ))}
+
+                <button
+                  onClick={() =>
+                    setDiscussions((prec) => [
+                      ...(prec || []),
+                      { id: lettreLibre(), nom: "", etapes: [] }
+                    ])
+                  }
+                  style={{
+                    padding: "9px 16px",
+                    background: "#455A64",
+                    color: "#fff",
+                    border: "none",
+                    borderRadius: "8px",
+                    fontWeight: "bold",
+                    cursor: "pointer"
+                  }}
+                >
+                  + Ajouter une discussion
+                </button>
+              </div>
+
+              {/* ---------- Contrôle et impression ---------- */}
+              <div
+                className="no-print"
+                style={{
+                  background: "#222",
+                  padding: "20px",
+                  borderRadius: "12px",
+                  border: "2px dashed #4CAF50",
+                  marginTop: "20px"
+                }}
+              >
+                <div style={titreBloc}>3 · Contrôle et impression</div>
+
+                {orphelines.length > 0 ? (
+                  <div
+                    style={{
+                      background: "#3E2723",
+                      border: "1px solid #EF5350",
+                      borderRadius: "8px",
+                      padding: "12px",
+                      marginBottom: "14px"
+                    }}
+                  >
+                    <strong style={{ color: "#EF5350" }}>
+                      ⚠️ {orphelines.length} étape
+                      {orphelines.length > 1 ? "s" : ""} que personne ne peut
+                      dire
+                    </strong>
+                    <div
+                      style={{
+                        color: "#ccc",
+                        fontSize: "0.84rem",
+                        marginTop: "6px"
+                      }}
+                    >
+                      {orphelines
+                        .map((o) => o.discussionId + o.numero + " (" + o.role + ")")
+                        .join(" · ")}
+                    </div>
+                    <div
+                      style={{
+                        color: "#999",
+                        fontSize: "0.8rem",
+                        marginTop: "6px"
+                      }}
+                    >
+                      Aucune discussion n'étant optionnelle : donnez un acteur
+                      à ces rôles, fusionnez, ou changez le rôle de l'étape.
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      color: "#4CAF50",
+                      fontSize: "0.88rem",
+                      marginBottom: "14px"
+                    }}
+                  >
+                    ✓ Toutes les étapes ont quelqu'un pour les dire.
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "12px",
+                    flexWrap: "wrap",
+                    alignItems: "center"
+                  }}
+                >
+                  <button
+                    onClick={() => {
+                      if (!presents.length) {
+                        alert(
+                          "Aucun acteur : remplissez au moins un prénom dans le casting."
+                        );
+                        return;
+                      }
+                      window.print();
+                    }}
+                    style={{
+                      padding: "12px 20px",
+                      background: "#4CAF50",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: "8px",
+                      fontWeight: "bold",
+                      fontSize: "1rem",
+                      cursor: "pointer"
+                    }}
+                  >
+                    🖨️ Imprimer les {presents.length} fiche
+                    {presents.length > 1 ? "s" : ""}
+                  </button>
+                  <div style={{ color: "#777", fontSize: "0.8rem" }}>
+                    Une page par acteur, prénoms déjà posés. Les feuilles
+                    ci-dessous sont exactement ce qui sortira.
+                  </div>
+                </div>
+              </div>
+
+              {/* ---------- Les feuilles ---------- */}
+              <div id="printable-area" style={{ marginTop: "20px" }}>
+                {presents.map((a) => {
+                  const etapes = etapesDeLActeur(a.cle);
+                  const lettres = [];
+                  etapes.forEach((e) => {
+                    if (lettres.indexOf(e.discussionId) === -1)
+                      lettres.push(e.discussionId);
+                  });
+                  return (
+                    <div
+                      key={a.cle}
+                      className="fiche-acteur"
+                      style={{
+                        background: "#fff",
+                        color: "#000",
+                        padding: "18mm 16mm",
+                        marginBottom: "16px",
+                        border: "1px solid #999",
+                        fontFamily: "Georgia, serif"
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontSize: "0.7rem",
+                          letterSpacing: "3px",
+                          color: "#777",
+                          fontFamily: "Arial, sans-serif"
+                        }}
+                      >
+                        FICHE ACTEUR
+                      </div>
+                      <div
+                        style={{
+                          fontSize: "1.9rem",
+                          fontWeight: "bold",
+                          lineHeight: 1.15,
+                          marginTop: "2px"
+                        }}
+                      >
+                        {a.prenom.toUpperCase()}
+                      </div>
+                      <div style={{ fontSize: "1.05rem", color: "#333" }}>
+                        {a.role}
+                      </div>
+                      <div
+                        style={{
+                          marginTop: "10px",
+                          paddingTop: "8px",
+                          borderTop: "2px solid #000",
+                          fontFamily: "Arial, sans-serif",
+                          fontSize: "0.85rem"
+                        }}
+                      >
+                        {etapes.length === 0 ? (
+                          <em>Aucune réplique de discussion ce soir.</em>
+                        ) : (
+                          <>
+                            <strong>Tu interviens dans :</strong>{" "}
+                            {lettres.join(" · ")} —{" "}
+                            {etapes.length} réplique
+                            {etapes.length > 1 ? "s" : ""}
+                          </>
+                        )}
+                      </div>
+
+                      {etapes.map((e, n) => (
+                        <div
+                          key={n}
+                          style={{
+                            marginTop: "14px",
+                            paddingLeft: "12px",
+                            borderLeft: "4px solid #000",
+                            breakInside: "avoid",
+                            pageBreakInside: "avoid"
+                          }}
+                        >
+                          <div
+                            style={{
+                              fontFamily: "Arial, sans-serif",
+                              fontWeight: "bold",
+                              fontSize: "0.95rem"
+                            }}
+                          >
+                            {e.discussionId + e.numero}
+                            {e.discussionNom ? " — " + e.discussionNom : ""}
+                          </div>
+                          <div style={{ fontSize: "0.95rem", marginTop: "5px" }}>
+                            <span
+                              style={{
+                                fontFamily: "Arial, sans-serif",
+                                fontSize: "0.72rem",
+                                letterSpacing: "1px",
+                                color: "#555"
+                              }}
+                            >
+                              QUAND&nbsp;
+                            </span>
+                            <strong>{e.quand || "—"}</strong>
+                          </div>
+                          <div style={{ fontSize: "1rem", marginTop: "4px" }}>
+                            <span
+                              style={{
+                                fontFamily: "Arial, sans-serif",
+                                fontSize: "0.72rem",
+                                letterSpacing: "1px",
+                                color: "#555"
+                              }}
+                            >
+                              TU DIS&nbsp;
+                            </span>
+                            {e.dire ? "« " + e.dire + " »" : "—"}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: "0.95rem",
+                              marginTop: "4px",
+                              fontFamily: "Arial, sans-serif"
+                            }}
+                          >
+                            <span
+                              style={{
+                                fontSize: "0.72rem",
+                                letterSpacing: "1px",
+                                color: "#555"
+                              }}
+                            >
+                              TU ENVOIES VERS&nbsp;
+                            </span>
+                            <strong>{texteDestination(e.destination)}</strong>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           );
