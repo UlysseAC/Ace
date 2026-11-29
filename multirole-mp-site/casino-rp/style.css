@@ -152,6 +152,22 @@ body {
     page-break-after: always;
   }
 
+  /* Les fiches d'acteurs, elles, ne se découpent pas : une personne, une
+     feuille. Pas de bordure imprimée — le trait servait à montrer les bords
+     de la page à l'écran, il n'a rien à faire sur le papier. Et jamais de
+     saut après la dernière, sinon l'imprimante sort une page blanche. */
+  .fiche-acteur {
+    border: 0 !important;
+    margin: 0 !important;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .fiche-acteur:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
   /* Les bordures sont les lignes de découpe : sans ça, certains
      navigateurs les effacent pour économiser de l'encre. */
   #printable-area,
