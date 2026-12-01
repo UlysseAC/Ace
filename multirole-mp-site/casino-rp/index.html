@@ -186,36 +186,85 @@
        * registre — car c'est le registre, et lui seul, qui fait qu'un code
        * est accepté à la borne.
        *
-       * Deux chiffres pour la carte, deux pour l'exemplaire : en ramassant un
-       * papier au sol, on lit 1902 et on sait que c'est un garde du corps.
-       * Chaque bloc laisse de la place jusqu'à 99 exemplaires, pour qu'une
-       * quantité revue à la hausse ne déplace pas les codes déjà imprimés.
+       * Six chiffres : les deux premiers disent la carte — en ramassant un
+       * papier au sol, on lit 19•••• et on sait que c'est un garde du corps —,
+       * les quatre derniers sont tirés au hasard.
+       *
+       * Ce tirage n'est pas une coquetterie. Avec des numéros qui se suivent,
+       * un joueur qui ramasse une carte essaie la suivante, puis celle
+       * d'après, et récolte tout un bloc sans rien chercher dans la salle.
+       * Quatre chiffres au hasard rendent la manœuvre sans espoir.
        */
       const SERIE_CARTES = [
-        { carte: "veinard", quantite: 8, debut: 1100 },
-        { carte: "paradis_fiscal", quantite: 10, debut: 1200 },
-        { carte: "controle_fiscal", quantite: 10, debut: 1300 },
-        { carte: "delit_initie", quantite: 6, debut: 1400 },
-        { carte: "fontaine_jouvence", quantite: 10, debut: 1500 },
-        { carte: "pickpocket", quantite: 3, debut: 1600 },
-        { carte: "argent_poche", quantite: 28, debut: 1700 },
-        { carte: "heritage", quantite: 6, debut: 1800 },
-        { carte: "garde_du_corps", quantite: 6, debut: 1900 },
-        { carte: "fonds_investissement", quantite: 10, debut: 2000 },
-        { carte: "assurance", quantite: 4, debut: 2100 },
-        { carte: "herbes_medicinales", quantite: 3, debut: 2200 }
+        // Le Veinard — 8 exemplaires
+        {
+          carte: "veinard",
+          codes: ["110920", "111637", "112433", "113254", "113316", "115539", "119411", "119856"]
+        },
+        // Paradis Fiscal — 10 exemplaires
+        {
+          carte: "paradis_fiscal",
+          codes: ["120089", "120473", "121185", "122668", "123049", "124250", "124794", "126791", "128557", "128910"]
+        },
+        // Contrôle Fiscal — 10 exemplaires
+        {
+          carte: "controle_fiscal",
+          codes: ["131645", "131819", "131863", "132128", "132364", "133971", "135432", "135552", "135856", "138007"]
+        },
+        // Délit d'initié — 6 exemplaires
+        {
+          carte: "delit_initie",
+          codes: ["141574", "145118", "146020", "147470", "148021", "148217"]
+        },
+        // Fontaine de Jouvence — 10 exemplaires
+        {
+          carte: "fontaine_jouvence",
+          codes: ["150522", "151827", "154799", "155353", "157214", "157689", "158461", "159111", "159199", "159353"]
+        },
+        // Vol à la tire (Pickpocket) — 3 exemplaires
+        {
+          carte: "pickpocket",
+          codes: ["161039", "162960", "165942"]
+        },
+        // Argent de poche — 28 exemplaires
+        {
+          carte: "argent_poche",
+          codes: ["171327", "171823", "171916", "172006", "172189", "173702", "173741", "174434", "174697", "175143", "175408", "175437", "175570", "175835", "176141", "176320", "176757", "176900", "176986", "177583", "178075", "178076", "178855", "178898", "178899", "179793", "179827", "179902"]
+        },
+        // Héritage — 6 exemplaires
+        {
+          carte: "heritage",
+          codes: ["180229", "181078", "183416", "184399", "185462", "185649"]
+        },
+        // Garde du corps — 6 exemplaires
+        {
+          carte: "garde_du_corps",
+          codes: ["190081", "191560", "193790", "195195", "195317", "199746"]
+        },
+        // Fonds d'investissement — 10 exemplaires
+        {
+          carte: "fonds_investissement",
+          codes: ["200582", "202023", "202309", "202390", "203333", "204177", "205040", "208832", "209083", "209888"]
+        },
+        // Assurance tous risques — 4 exemplaires
+        {
+          carte: "assurance",
+          codes: ["210256", "210299", "214251", "216072"]
+        },
+        // Herbes médicinales — 3 exemplaires
+        {
+          carte: "herbes_medicinales",
+          codes: ["222232", "224980", "225273"]
+        }
       ];
 
       // Tous les codes de la série, à plat, dans l'ordre des blocs.
       const codesDeLaSerie = () => {
         const sortie = [];
         SERIE_CARTES.forEach((bloc) => {
-          for (let i = 0; i < bloc.quantite; i++)
-            sortie.push({
-              code: String(bloc.debut + i),
-              type: "Carte",
-              carteId: bloc.carte
-            });
+          (bloc.codes || []).forEach((code) =>
+            sortie.push({ code: code, type: "Carte", carteId: bloc.carte })
+          );
         });
         return sortie;
       };
@@ -5431,8 +5480,41 @@
         }, [interfaceActive, course.phase, course.numero, maintenant]);
 
         // ================= LOGIQUE IMPRIMERIE =================
-        const genererNumeroUnique = () => {
+        /*
+         * Un numéro de chèque à six chiffres, qui n'est pris par rien.
+         *
+         * Le tirage était aveugle : rien n'empêchait de retomber sur un code
+         * déjà au registre. Depuis que la série des cartes y loge ses 104
+         * codes à six chiffres, la collision cesse d'être théorique — et un
+         * doublon est sournois, car la borne s'arrête au premier code trouvé
+         * et pourrait servir une carte à qui présente un chèque.
+         *
+         * `pris` est l'ensemble des numéros déjà donnés dans la fournée en
+         * cours : le registre n'étant écrit qu'à la fin, lui seul ne suffit
+         * pas à départager deux chèques tirés coup sur coup.
+         */
+        const genererNumeroUnique = (pris) => {
+          const occupes = pris || {};
+          for (let essai = 0; essai < 500; essai++) {
+            const n = Math.floor(100000 + Math.random() * 900000).toString();
+            if (occupes[n]) continue;
+            occupes[n] = true;
+            return n;
+          }
+          // Inatteignable en pratique : il faudrait des centaines de milliers
+          // de codes au registre. On rend tout de même un numéro plutôt que
+          // de bloquer l'impression.
           return Math.floor(100000 + Math.random() * 900000).toString();
+        };
+
+        // Les numéros déjà utilisés, lus au registre, pour amorcer une
+        // fournée.
+        const numerosOccupes = () => {
+          const pris = {};
+          (codesRegistre || []).forEach((q) => {
+            pris[String(q.code)] = true;
+          });
+          return pris;
         };
 
         // Où se pose l'une des trois valeurs, réglage de l'organisateur ou
@@ -5534,9 +5616,10 @@
           if (!mObj) return;
           const nouveaux = [];
           const nouveauRegistre = [...codesRegistre];
+          const pris = numerosOccupes();
 
           for (let i = 0; i < Number(qteImpr); i++) {
-            const codeUnique = genererNumeroUnique();
+            const codeUnique = genererNumeroUnique(pris);
             const hashUnique =
               "CODE_" + Math.random().toString(36).substring(2, 12).toUpperCase();
             nouveaux.push({
@@ -5578,8 +5661,9 @@
           const combien = Math.max(1, Math.round(nombreSur(qteImpr, 1)));
           const nouveaux = [];
           const nouveauRegistre = [...codesRegistre];
+          const pris = numerosOccupes();
           for (let i = 0; i < combien; i++) {
-            const codeUnique = genererNumeroUnique();
+            const codeUnique = genererNumeroUnique(pris);
             const hashUnique =
               "CARTE_" + Math.random().toString(36).substring(2, 12).toUpperCase();
             nouveaux.push({
@@ -11788,7 +11872,7 @@
                               e.preventDefault();
                               validerCode(codeManuel);
                             }}
-                            placeholder="Ex : 1902"
+                            placeholder="Ex : 190081"
                             style={{
                               flex: 1,
                               padding: "10px",
