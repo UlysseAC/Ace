@@ -282,8 +282,8 @@
        * zéro — ce qui n'enlève rien à la règle du soir même : un code servi
        * reste mort jusqu'à la partie suivante.
        */
-      const entreesDeLaSerie = (cartes) =>
-        codesDeLaSerie().map((c) => {
+      const entreesDeLaSerie = (cartes, cheques, lesMissions) => [
+        ...codesDeLaSerie().map((c) => {
           const modele = (cartes || []).find(
             (x) => String(x.id) === String(c.carteId)
           );
@@ -295,7 +295,29 @@
             carteId: c.carteId,
             nomCarte: (modele || {}).nom || c.carteId
           };
-        });
+        }),
+        /*
+         * Les chèques de la série.
+         *
+         * Aucun montant n'est inscrit ici, et c'est voulu : la borne comme
+         * l'écran de la base relisent celui de la mission. Un chèque imprimé
+         * l'an dernier vaut donc ce que la mission vaut ce soir, sans qu'on
+         * ait à réimprimer quoi que ce soit.
+         */
+        ...(cheques || []).map((c) => {
+          const m = (lesMissions || []).find(
+            (x) => String(x.id) === String(c.missionId)
+          );
+          return {
+            hash: "CHQ_" + c.code,
+            code: String(c.code),
+            statut: "Valide",
+            type: "Mission",
+            missionId: c.missionId,
+            nom: (m || {}).nom || ""
+          };
+        })
+      ];
 
       const libelleRoleActeur = (cle) =>
         (ROLES_ACTEURS.find((r) => r.cle === cle) || {}).nom || "";
@@ -3077,6 +3099,18 @@
         const [chequesImprimerie, setChequesImprimerie] = React.useState([]);
 
         /*
+         * La série des chèques.
+         *
+         * Les cartes ont leurs codes écrits dans la source : elles sont
+         * douze, connues d'avance. Les missions, elles, se créent et se
+         * renomment dans l'admin — leur série ne peut donc pas être figée
+         * ici. Elle est tirée une fois, puis rangée dans la base, ce qui
+         * revient au même : les codes ne bougent plus, et le papier ressert.
+         */
+        const [serieCheques, setSerieCheques] = useEtatPartage("serieCheques", []);
+        const [qteSerieCheque, setQteSerieCheque] = React.useState(10);
+
+        /*
          * Le casting du soir, et les discussions.
          *
          * Partagés par la base : on prépare les discussions tranquillement
@@ -3663,7 +3697,9 @@
           // jusqu'à ce qu'on pense à les recharger — c'est exactement la
           // panne qu'on cherche à ne plus revoir. Les codes de chèques, eux,
           // sont tirés pour une soirée et disparaissent avec elle.
-          setCodesRegistre(entreesDeLaSerie(cartesJeu));
+          setCodesRegistre(
+            entreesDeLaSerie(cartesJeu, serieCheques, missions)
+          );
           // Le bookmaker : paris en cours, argent engagé dans les projets, et
           // l'horloge de la soirée qui cadence courses et blocs.
           setParisJoueurs([]);
@@ -5643,36 +5679,41 @@
           };
         }, [glisseChamp && glisseChamp.cle]);
 
+        /*
+         * La planche de chèques d'une mission.
+         *
+         * Plus rien n'est tiré au sort ici : on imprime les codes que la
+         * série a donnés à cette mission, une fois pour toutes. C'est ce qui
+         * permet de ressortir les mêmes feuilles d'une soirée sur l'autre, et
+         * le registre n'a pas à être touché — il reçoit la série entière au
+         * début de chaque partie.
+         */
         const genererChequesPdf = () => {
           const mObj =
             missions.find((m) => m.id === Number(imprMissionId)) || missions[0];
           if (!mObj) return;
-          const nouveaux = [];
-          const nouveauRegistre = [...codesRegistre];
-          const pris = numerosOccupes();
-
-          for (let i = 0; i < Number(qteImpr); i++) {
-            const codeUnique = genererNumeroUnique(pris);
-            const hashUnique =
-              "CODE_" + Math.random().toString(36).substring(2, 12).toUpperCase();
-            nouveaux.push({
+          const aImprimer = (serieCheques || []).filter(
+            (c) => String(c.missionId) === String(mObj.id)
+          );
+          if (!aImprimer.length) {
+            alert(
+              "« " +
+                mObj.nom +
+                " » n'a pas encore de codes.\n\n" +
+                "Créez la série des chèques juste en dessous, puis revenez " +
+                "imprimer."
+            );
+            return;
+          }
+          setChequesImprimerie(
+            aImprimer.map((c) => ({
               genre: "mission",
-              hash: hashUnique,
-              code: codeUnique,
+              hash: "CHQ_" + c.code,
+              code: String(c.code),
               nom: mObj.nom,
               montant: mObj.montant
-            });
-            nouveauRegistre.push({
-              hash: hashUnique,
-              code: codeUnique,
-              statut: "Valide",
-              type: "Mission",
-              missionId: mObj.id,
-              montant: mObj.montant
-            });
-          }
-          setChequesImprimerie(nouveaux);
-          setCodesRegistre(nouveauRegistre);
+            }))
+          );
         };
 
         /*
@@ -5734,20 +5775,10 @@
             connus[String(q.code)] = true;
           });
           const ajouts = [];
-          codesDeLaSerie().forEach((c) => {
-            if (connus[c.code]) return;
-            connus[c.code] = true;
-            const modele = (cartesJeu || []).find(
-              (x) => String(x.id) === String(c.carteId)
-            );
-            ajouts.push({
-              hash: "SERIE_" + c.code,
-              code: c.code,
-              statut: "Valide",
-              type: "Carte",
-              carteId: c.carteId,
-              nomCarte: (modele || {}).nom || c.carteId
-            });
+          entreesDeLaSerie(cartesJeu, serieCheques, missions).forEach((e) => {
+            if (connus[e.code]) return;
+            connus[e.code] = true;
+            ajouts.push(e);
           });
           if (!ajouts.length) {
             alert(
@@ -5762,8 +5793,60 @@
               " code" +
               (ajouts.length > 1 ? "s ajoutés" : " ajouté") +
               " au registre.\n\n" +
-              "Les cartes que vous avez imprimées sont maintenant acceptées " +
-              "à la borne."
+              "Les cartes et les chèques que vous avez imprimés sont " +
+              "maintenant acceptés à la borne."
+          );
+        };
+
+        /*
+         * Compléter la série des chèques.
+         *
+         * On n'enlève jamais, on ne renumérote jamais : chaque mission reçoit
+         * les codes qui lui manquent pour atteindre la quantité demandée. Une
+         * mission ajoutée le mois prochain prend ses propres codes sans
+         * déranger ceux qui sont déjà sur du papier.
+         */
+        const completerSerieCheques = () => {
+          if (!(missions || []).length) {
+            alert("Aucune mission dans la partie.");
+            return;
+          }
+          const combien = Math.max(1, Math.round(nombreSur(qteSerieCheque, 10)));
+          // Tout ce qui est déjà pris : les cartes, la série, le registre.
+          const pris = numerosOccupes();
+          codesDeLaSerie().forEach((c) => {
+            pris[c.code] = true;
+          });
+          (serieCheques || []).forEach((c) => {
+            pris[String(c.code)] = true;
+          });
+          const compte = {};
+          (serieCheques || []).forEach((c) => {
+            compte[String(c.missionId)] = (compte[String(c.missionId)] || 0) + 1;
+          });
+          const ajouts = [];
+          (missions || []).forEach((m) => {
+            const deja = compte[String(m.id)] || 0;
+            for (let i = deja; i < combien; i++)
+              ajouts.push({ code: genererNumeroUnique(pris), missionId: m.id });
+          });
+          if (!ajouts.length) {
+            alert(
+              "Rien à ajouter.\n\n" +
+                "Chaque mission a déjà ses " +
+                combien +
+                " chèques. Augmentez la quantité pour en créer d'autres."
+            );
+            return;
+          }
+          setSerieCheques((prec) => [...(prec || []), ...ajouts]);
+          alert(
+            ajouts.length +
+              " code" +
+              (ajouts.length > 1 ? "s de chèque créés" : " de chèque créé") +
+              ".\n\n" +
+              "Imprimez-les mission par mission : ces codes ne changeront " +
+              "plus, et le papier resservira d'une soirée sur l'autre."
           );
         };
 
@@ -5780,28 +5863,29 @@
             !confirm(
               "Remettre les " +
                 etat.total +
-                " cartes de la série à neuf ?\n\n" +
+                " papiers de la série à neuf ?\n\n" +
                 (etat.encaisses
                   ? etat.encaisses +
-                    " code(s) déjà encaissé(s) redeviendront valides.\n"
+                    " code(s) déjà encaissé(s) redeviendront valides.\n\n"
                   : "") +
-                "Les codes de chèques ne sont pas touchés."
+                "Cartes et chèques de la série, pas les codes créés à part."
             )
           )
             return;
+          const neuves = entreesDeLaSerie(cartesJeu, serieCheques, missions);
           const deLaSerie = {};
-          codesDeLaSerie().forEach((c) => {
-            deLaSerie[c.code] = true;
+          neuves.forEach((e) => {
+            deLaSerie[e.code] = true;
           });
           setCodesRegistre((prec) => [
             ...(prec || []).filter((q) => !deLaSerie[String(q.code)]),
-            ...entreesDeLaSerie(cartesJeu)
+            ...neuves
           ]);
           alert(
             "Série remise à neuf.\n\n" +
               "Vos " +
               etat.total +
-              " cartes sont de nouveau acceptées à la borne."
+              " papiers sont de nouveau acceptés à la borne."
           );
         };
 
@@ -5812,15 +5896,16 @@
           (codesRegistre || []).forEach((q) => {
             parCode[String(q.code)] = q;
           });
+          const attendus = entreesDeLaSerie(cartesJeu, serieCheques, missions);
           let presents = 0;
           let encaisses = 0;
-          codesDeLaSerie().forEach((c) => {
-            const q = parCode[c.code];
+          attendus.forEach((e) => {
+            const q = parCode[e.code];
             if (!q) return;
             presents++;
             if (q.statut === "Encaissé") encaisses++;
           });
-          return { total: codesDeLaSerie().length, presents, encaisses };
+          return { total: attendus.length, presents, encaisses };
         };
 
         /*
@@ -9411,16 +9496,6 @@
                           : "Une image PNG ou JPEG. Sans elle, le chèque livré."}
                       </div>
                     </div>
-                    <div style={{ flex: 1 }}>
-                      <label>Qté :</label>
-                      <input
-                        type="number"
-                        min="1"
-                        value={qteImpr}
-                        onChange={(e) => setQteImpr(e.target.value)}
-                        style={{ width: "100%", padding: "8px" }}
-                      />
-                    </div>
                     <button
                       onClick={genererChequesPdf}
                       style={{
@@ -9433,8 +9508,20 @@
                         cursor: "pointer"
                       }}
                     >
-                      Générer
+                      Imprimer les chèques
                     </button>
+                  </div>
+                  <div
+                    style={{
+                      color: "#777",
+                      fontSize: "0.78rem",
+                      marginTop: "6px"
+                    }}
+                  >
+                    La planche sort tous les codes que la série a donnés à
+                    cette mission — ni plus, ni moins. Ce sont toujours les
+                    mêmes : les feuilles d'une soirée resservent à la
+                    suivante.
                   </div>
 
                   {/* Les cartes ont leurs propres codes : un par carte, à
@@ -9513,13 +9600,14 @@
                       >
                         <div style={{ flex: 4, fontSize: "0.78rem", color: "#777" }}>
                           <strong style={{ color: "#aaa" }}>
-                            Série de la soirée — {etat.total} cartes
+                            Série de la soirée — {codesDeLaSerie().length}{" "}
+                            cartes et {(serieCheques || []).length} chèques
                           </strong>
                           <div style={{ marginTop: "3px" }}>
                             Les codes fixes, ceux qui sont imprimés sur vos
-                            cartes. Les mêmes papiers resservent d'une soirée
-                            sur l'autre : « nouvelle partie » rend
-                            automatiquement les {etat.total} cartes valides.
+                            papiers. Les mêmes resservent d'une soirée sur
+                            l'autre : « nouvelle partie » rend
+                            automatiquement les {etat.total} valides.
                             « Charger » n'ajoute que ce qui manque et ne
                             ressuscite jamais un code encaissé ; « à neuf »
                             les rend tous valides, tout de suite.
@@ -9584,6 +9672,65 @@
                       </div>
                     );
                   })()}
+
+                  {/* Les codes de chèques : tirés une fois, puis figés. */}
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "10px",
+                      alignItems: "flex-end",
+                      marginTop: "14px",
+                      paddingTop: "14px",
+                      borderTop: "1px solid #444"
+                    }}
+                  >
+                    <div style={{ flex: 4, fontSize: "0.78rem", color: "#777" }}>
+                      <strong style={{ color: "#aaa" }}>
+                        Codes des chèques — {(serieCheques || []).length} pour{" "}
+                        {(missions || []).length} mission
+                        {(missions || []).length > 1 ? "s" : ""}
+                      </strong>
+                      <div style={{ marginTop: "3px" }}>
+                        À faire une seule fois, avant d'imprimer quoi que ce
+                        soit. Chaque mission reçoit les codes qui lui manquent
+                        pour atteindre la quantité demandée ; ceux qui
+                        existent ne bougent jamais, et une mission ajoutée
+                        plus tard prend les siens sans déranger le papier déjà
+                        imprimé.
+                      </div>
+                      <div style={{ marginTop: "5px", color: "#999" }}>
+                        Le montant n'est pas inscrit dans le code : un chèque
+                        vaut ce que sa mission vaut le soir même. Vous pouvez
+                        changer les montants sans rien réimprimer.
+                      </div>
+                    </div>
+                    <div style={{ width: "90px" }}>
+                      <label style={{ fontSize: "0.78rem" }}>Par mission :</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={qteSerieCheque}
+                        onChange={(e) => setQteSerieCheque(e.target.value)}
+                        aria-label="Chèques par mission"
+                        style={{ width: "100%", padding: "8px" }}
+                      />
+                    </div>
+                    <button
+                      onClick={completerSerieCheques}
+                      style={{
+                        padding: "8px 15px",
+                        background: "#1565C0",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: "6px",
+                        fontWeight: "bold",
+                        cursor: "pointer",
+                        whiteSpace: "nowrap"
+                      }}
+                    >
+                      Compléter la série
+                    </button>
+                  </div>
 
                   {/* Les billets d'accès : un par compte, à garder d'une
                       soirée sur l'autre. */}
