@@ -186,75 +186,80 @@
        * registre — car c'est le registre, et lui seul, qui fait qu'un code
        * est accepté à la borne.
        *
-       * Six chiffres : les deux premiers disent la carte — en ramassant un
-       * papier au sol, on lit 19•••• et on sait que c'est un garde du corps —,
-       * les quatre derniers sont tirés au hasard.
+       * Quatre chiffres, tirés au hasard, sans rien qui regroupe les codes
+       * d'une même carte.
        *
        * Ce tirage n'est pas une coquetterie. Avec des numéros qui se suivent,
        * un joueur qui ramasse une carte essaie la suivante, puis celle
        * d'après, et récolte tout un bloc sans rien chercher dans la salle.
-       * Quatre chiffres au hasard rendent la manœuvre sans espoir.
+       * Un préfixe par carte ramènerait la même faille : cent combinaisons
+       * par bloc, dont vingt-huit vivantes pour l'argent de poche. D'où des
+       * numéros entièrement dispersés — c'est la carte imprimée qui dit ce
+       * qu'elle est, pas son numéro.
+       *
+       * Ces codes à quatre chiffres ne peuvent pas heurter ceux des chèques,
+       * tirés à six.
        */
       const SERIE_CARTES = [
         // Le Veinard — 8 exemplaires
         {
           carte: "veinard",
-          codes: ["110920", "111637", "112433", "113254", "113316", "115539", "119411", "119856"]
+          codes: ["1901", "1989", "4734", "5299", "7649", "8037", "8043", "9437"]
         },
         // Paradis Fiscal — 10 exemplaires
         {
           carte: "paradis_fiscal",
-          codes: ["120089", "120473", "121185", "122668", "123049", "124250", "124794", "126791", "128557", "128910"]
+          codes: ["2788", "2954", "2970", "4926", "5430", "5436", "7071", "7684", "8160", "9709"]
         },
         // Contrôle Fiscal — 10 exemplaires
         {
           carte: "controle_fiscal",
-          codes: ["131645", "131819", "131863", "132128", "132364", "133971", "135432", "135552", "135856", "138007"]
+          codes: ["2911", "4104", "4508", "6129", "6151", "7260", "7702", "7870", "8473", "8554"]
         },
         // Délit d'initié — 6 exemplaires
         {
           carte: "delit_initie",
-          codes: ["141574", "145118", "146020", "147470", "148021", "148217"]
+          codes: ["1306", "1431", "4790", "6724", "8131", "8193"]
         },
         // Fontaine de Jouvence — 10 exemplaires
         {
           carte: "fontaine_jouvence",
-          codes: ["150522", "151827", "154799", "155353", "157214", "157689", "158461", "159111", "159199", "159353"]
+          codes: ["1379", "2892", "3056", "4541", "6003", "6328", "7699", "8707", "9404", "9666"]
         },
         // Vol à la tire (Pickpocket) — 3 exemplaires
         {
           carte: "pickpocket",
-          codes: ["161039", "162960", "165942"]
+          codes: ["3867", "6697", "9782"]
         },
         // Argent de poche — 28 exemplaires
         {
           carte: "argent_poche",
-          codes: ["171327", "171823", "171916", "172006", "172189", "173702", "173741", "174434", "174697", "175143", "175408", "175437", "175570", "175835", "176141", "176320", "176757", "176900", "176986", "177583", "178075", "178076", "178855", "178898", "178899", "179793", "179827", "179902"]
+          codes: ["2164", "2542", "2673", "2824", "2908", "3204", "3279", "3310", "3419", "3492", "4197", "4719", "4823", "5605", "6111", "6154", "6267", "6312", "6424", "6797", "7630", "7768", "8195", "8427", "8784", "8933", "9374", "9559"]
         },
         // Héritage — 6 exemplaires
         {
           carte: "heritage",
-          codes: ["180229", "181078", "183416", "184399", "185462", "185649"]
+          codes: ["2642", "4453", "4794", "6910", "8351", "9337"]
         },
         // Garde du corps — 6 exemplaires
         {
           carte: "garde_du_corps",
-          codes: ["190081", "191560", "193790", "195195", "195317", "199746"]
+          codes: ["3784", "4263", "5251", "6674", "7638", "9690"]
         },
         // Fonds d'investissement — 10 exemplaires
         {
           carte: "fonds_investissement",
-          codes: ["200582", "202023", "202309", "202390", "203333", "204177", "205040", "208832", "209083", "209888"]
+          codes: ["1736", "1984", "2047", "2592", "3176", "3627", "5100", "5448", "7568", "9145"]
         },
         // Assurance tous risques — 4 exemplaires
         {
           carte: "assurance",
-          codes: ["210256", "210299", "214251", "216072"]
+          codes: ["1143", "3596", "6449", "9247"]
         },
         // Herbes médicinales — 3 exemplaires
         {
           carte: "herbes_medicinales",
-          codes: ["222232", "224980", "225273"]
+          codes: ["1048", "4406", "6927"]
         }
       ];
 
@@ -11872,7 +11877,7 @@
                               e.preventDefault();
                               validerCode(codeManuel);
                             }}
-                            placeholder="Ex : 190081"
+                            placeholder="Ex : 3784"
                             style={{
                               flex: 1,
                               padding: "10px",
