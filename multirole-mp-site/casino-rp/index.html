@@ -274,6 +274,29 @@
         return sortie;
       };
 
+      /*
+       * Les 104 lignes de registre de la série, toutes neuves.
+       *
+       * Les cartes sont du papier qu'on réimprime une fois et qu'on ressert
+       * d'une soirée sur l'autre. Leurs codes doivent donc pouvoir repartir à
+       * zéro — ce qui n'enlève rien à la règle du soir même : un code servi
+       * reste mort jusqu'à la partie suivante.
+       */
+      const entreesDeLaSerie = (cartes) =>
+        codesDeLaSerie().map((c) => {
+          const modele = (cartes || []).find(
+            (x) => String(x.id) === String(c.carteId)
+          );
+          return {
+            hash: "SERIE_" + c.code,
+            code: c.code,
+            statut: "Valide",
+            type: "Carte",
+            carteId: c.carteId,
+            nomCarte: (modele || {}).nom || c.carteId
+          };
+        });
+
       const libelleRoleActeur = (cle) =>
         (ROLES_ACTEURS.find((r) => r.cle === cle) || {}).nom || "";
 
@@ -3635,7 +3658,12 @@
         const viderLaPartie = (garderLesJoueurs) => {
           setJoueurs((prev) => (garderLesJoueurs ? prev.map(compteVierge) : []));
           setChequesImprimerie([]);
-          setCodesRegistre([]);
+          // Le registre ne se vide pas : il repart avec la série des cartes,
+          // toutes valides. Vider aurait condamné des cartes déjà imprimées
+          // jusqu'à ce qu'on pense à les recharger — c'est exactement la
+          // panne qu'on cherche à ne plus revoir. Les codes de chèques, eux,
+          // sont tirés pour une soirée et disparaissent avec elle.
+          setCodesRegistre(entreesDeLaSerie(cartesJeu));
           // Le bookmaker : paris en cours, argent engagé dans les projets, et
           // l'horloge de la soirée qui cadence courses et blocs.
           setParisJoueurs([]);
@@ -5736,6 +5764,44 @@
               " au registre.\n\n" +
               "Les cartes que vous avez imprimées sont maintenant acceptées " +
               "à la borne."
+          );
+        };
+
+        /*
+         * Remettre la série à neuf.
+         *
+         * Pour ressortir les mêmes cartes sans passer par une nouvelle
+         * partie. Les codes de chèques ne sont pas touchés : eux ne sont pas
+         * réutilisables, ils valent de l'argent.
+         */
+        const remettreSerieANeuf = () => {
+          const etat = etatDeLaSerie();
+          if (
+            !confirm(
+              "Remettre les " +
+                etat.total +
+                " cartes de la série à neuf ?\n\n" +
+                (etat.encaisses
+                  ? etat.encaisses +
+                    " code(s) déjà encaissé(s) redeviendront valides.\n"
+                  : "") +
+                "Les codes de chèques ne sont pas touchés."
+            )
+          )
+            return;
+          const deLaSerie = {};
+          codesDeLaSerie().forEach((c) => {
+            deLaSerie[c.code] = true;
+          });
+          setCodesRegistre((prec) => [
+            ...(prec || []).filter((q) => !deLaSerie[String(q.code)]),
+            ...entreesDeLaSerie(cartesJeu)
+          ]);
+          alert(
+            "Série remise à neuf.\n\n" +
+              "Vos " +
+              etat.total +
+              " cartes sont de nouveau acceptées à la borne."
           );
         };
 
@@ -8750,7 +8816,9 @@
                                 "Sont remis à zéro : soldes, jetons en jeu, cartes en main, " +
                                 "codes scannés, missions faites, achats et pénalités — et " +
                                 "aussi les paris, les investissements, les chèques imprimés, " +
-                                "l'historique de la salle et l'heure de début de soirée."
+                                "l'historique de la salle et l'heure de début de soirée.\n\n" +
+                                "Les cartes de la série redeviennent toutes valides : " +
+                                "les mêmes papiers resservent."
                             )
                           )
                             return;
@@ -9449,10 +9517,12 @@
                           </strong>
                           <div style={{ marginTop: "3px" }}>
                             Les codes fixes, ceux qui sont imprimés sur vos
-                            cartes. À charger une fois avant la soirée : sans
-                            ça, le papier existe mais la borne ne le connaît
-                            pas. Cliquer deux fois ne fait rien de mal — un
-                            code déjà encaissé n'est jamais remis à neuf.
+                            cartes. Les mêmes papiers resservent d'une soirée
+                            sur l'autre : « nouvelle partie » rend
+                            automatiquement les {etat.total} cartes valides.
+                            « Charger » n'ajoute que ce qui manque et ne
+                            ressuscite jamais un code encaissé ; « à neuf »
+                            les rend tous valides, tout de suite.
                           </div>
                           <div
                             style={{
@@ -9473,20 +9543,44 @@
                               : ""}
                           </div>
                         </div>
-                        <button
-                          onClick={chargerSerieSoiree}
+                        <div
                           style={{
-                            padding: "8px 15px",
-                            background: complet ? "#555" : "#7B1FA2",
-                            color: "#fff",
-                            border: "none",
-                            borderRadius: "6px",
-                            fontWeight: "bold",
-                            cursor: "pointer"
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "6px"
                           }}
                         >
-                          Charger la série
-                        </button>
+                          <button
+                            onClick={chargerSerieSoiree}
+                            style={{
+                              padding: "8px 15px",
+                              background: complet ? "#555" : "#7B1FA2",
+                              color: "#fff",
+                              border: "none",
+                              borderRadius: "6px",
+                              fontWeight: "bold",
+                              cursor: "pointer",
+                              whiteSpace: "nowrap"
+                            }}
+                          >
+                            Charger la série
+                          </button>
+                          <button
+                            onClick={remettreSerieANeuf}
+                            style={{
+                              padding: "8px 15px",
+                              background: "#37474F",
+                              color: "#fff",
+                              border: "none",
+                              borderRadius: "6px",
+                              fontSize: "0.85rem",
+                              cursor: "pointer",
+                              whiteSpace: "nowrap"
+                            }}
+                          >
+                            ♻️ Remettre à neuf
+                          </button>
+                        </div>
                       </div>
                     );
                   })()}
