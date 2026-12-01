@@ -176,6 +176,50 @@
         }
       ];
 
+      /*
+       * La série de la soirée.
+       *
+       * Les cartes se composent et s'impriment à l'avance, chez
+       * l'organisateur, sur son propre papier. Les codes ne peuvent donc pas
+       * être tirés au sort au moment d'imprimer : ils sont fixés ici, une
+       * fois pour toutes, et le bouton « Charger la série » les inscrit au
+       * registre — car c'est le registre, et lui seul, qui fait qu'un code
+       * est accepté à la borne.
+       *
+       * Deux chiffres pour la carte, deux pour l'exemplaire : en ramassant un
+       * papier au sol, on lit 1902 et on sait que c'est un garde du corps.
+       * Chaque bloc laisse de la place jusqu'à 99 exemplaires, pour qu'une
+       * quantité revue à la hausse ne déplace pas les codes déjà imprimés.
+       */
+      const SERIE_CARTES = [
+        { carte: "veinard", quantite: 8, debut: 1100 },
+        { carte: "paradis_fiscal", quantite: 10, debut: 1200 },
+        { carte: "controle_fiscal", quantite: 10, debut: 1300 },
+        { carte: "delit_initie", quantite: 6, debut: 1400 },
+        { carte: "fontaine_jouvence", quantite: 10, debut: 1500 },
+        { carte: "pickpocket", quantite: 3, debut: 1600 },
+        { carte: "argent_poche", quantite: 28, debut: 1700 },
+        { carte: "heritage", quantite: 6, debut: 1800 },
+        { carte: "garde_du_corps", quantite: 6, debut: 1900 },
+        { carte: "fonds_investissement", quantite: 10, debut: 2000 },
+        { carte: "assurance", quantite: 4, debut: 2100 },
+        { carte: "herbes_medicinales", quantite: 3, debut: 2200 }
+      ];
+
+      // Tous les codes de la série, à plat, dans l'ordre des blocs.
+      const codesDeLaSerie = () => {
+        const sortie = [];
+        SERIE_CARTES.forEach((bloc) => {
+          for (let i = 0; i < bloc.quantite; i++)
+            sortie.push({
+              code: String(bloc.debut + i),
+              type: "Carte",
+              carteId: bloc.carte
+            });
+        });
+        return sortie;
+      };
+
       const libelleRoleActeur = (cle) =>
         (ROLES_ACTEURS.find((r) => r.cle === cle) || {}).nom || "";
 
@@ -5559,6 +5603,72 @@
         };
 
         /*
+         * Charger la série au registre.
+         *
+         * Idempotent, et c'est tout l'enjeu : on peut cliquer deux fois, ou
+         * cliquer en pleine soirée après avoir ajouté des cartes, sans
+         * ressusciter un code déjà encaissé. Seuls les codes absents du
+         * registre sont ajoutés ; ceux qui y sont restent tels quels, avec
+         * leur statut et le nom de qui les a utilisés.
+         */
+        const chargerSerieSoiree = () => {
+          const connus = {};
+          (codesRegistre || []).forEach((q) => {
+            connus[String(q.code)] = true;
+          });
+          const ajouts = [];
+          codesDeLaSerie().forEach((c) => {
+            if (connus[c.code]) return;
+            connus[c.code] = true;
+            const modele = (cartesJeu || []).find(
+              (x) => String(x.id) === String(c.carteId)
+            );
+            ajouts.push({
+              hash: "SERIE_" + c.code,
+              code: c.code,
+              statut: "Valide",
+              type: "Carte",
+              carteId: c.carteId,
+              nomCarte: (modele || {}).nom || c.carteId
+            });
+          });
+          if (!ajouts.length) {
+            alert(
+              "La série est déjà entière au registre.\n\n" +
+                "Rien à ajouter — vos cartes imprimées fonctionnent."
+            );
+            return;
+          }
+          setCodesRegistre((prec) => [...(prec || []), ...ajouts]);
+          alert(
+            ajouts.length +
+              " code" +
+              (ajouts.length > 1 ? "s ajoutés" : " ajouté") +
+              " au registre.\n\n" +
+              "Les cartes que vous avez imprimées sont maintenant acceptées " +
+              "à la borne."
+          );
+        };
+
+        // Où en est la série : combien de codes sont au registre, et combien
+        // ont déjà servi.
+        const etatDeLaSerie = () => {
+          const parCode = {};
+          (codesRegistre || []).forEach((q) => {
+            parCode[String(q.code)] = q;
+          });
+          let presents = 0;
+          let encaisses = 0;
+          codesDeLaSerie().forEach((c) => {
+            const q = parCode[c.code];
+            if (!q) return;
+            presents++;
+            if (q.statut === "Encaissé") encaisses++;
+          });
+          return { total: codesDeLaSerie().length, presents, encaisses };
+        };
+
+        /*
          * Les billets d'accès.
          *
          * Un par compte : son numéro, son code, et rien d'autre. Pas de nom —
@@ -9229,6 +9339,69 @@
                     </button>
                   </div>
 
+                  {/* La série fixe : les cartes imprimées à la maison. */}
+                  {(() => {
+                    const etat = etatDeLaSerie();
+                    const complet = etat.presents === etat.total;
+                    return (
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: "10px",
+                          alignItems: "flex-end",
+                          marginTop: "14px",
+                          paddingTop: "14px",
+                          borderTop: "1px solid #444"
+                        }}
+                      >
+                        <div style={{ flex: 4, fontSize: "0.78rem", color: "#777" }}>
+                          <strong style={{ color: "#aaa" }}>
+                            Série de la soirée — {etat.total} cartes
+                          </strong>
+                          <div style={{ marginTop: "3px" }}>
+                            Les codes fixes, ceux qui sont imprimés sur vos
+                            cartes. À charger une fois avant la soirée : sans
+                            ça, le papier existe mais la borne ne le connaît
+                            pas. Cliquer deux fois ne fait rien de mal — un
+                            code déjà encaissé n'est jamais remis à neuf.
+                          </div>
+                          <div
+                            style={{
+                              marginTop: "5px",
+                              color: complet ? "#4CAF50" : "#FFC107",
+                              fontWeight: "bold"
+                            }}
+                          >
+                            {complet
+                              ? "✓ Série chargée"
+                              : etat.presents === 0
+                              ? "⚠️ Série pas encore chargée"
+                              : "⚠️ " +
+                                (etat.total - etat.presents) +
+                                " code(s) manquant(s) au registre"}
+                            {etat.encaisses
+                              ? " — " + etat.encaisses + " déjà encaissé(s)"
+                              : ""}
+                          </div>
+                        </div>
+                        <button
+                          onClick={chargerSerieSoiree}
+                          style={{
+                            padding: "8px 15px",
+                            background: complet ? "#555" : "#7B1FA2",
+                            color: "#fff",
+                            border: "none",
+                            borderRadius: "6px",
+                            fontWeight: "bold",
+                            cursor: "pointer"
+                          }}
+                        >
+                          Charger la série
+                        </button>
+                      </div>
+                    );
+                  })()}
+
                   {/* Les billets d'accès : un par compte, à garder d'une
                       soirée sur l'autre. */}
                   <div
@@ -11601,7 +11774,7 @@
                           ✍️ Option 1 : Taper le Code
                         </h4>
                         <label style={{ display: "block", marginBottom: "10px" }}>
-                          Code du chèque (6 chiffres) :
+                          Code du chèque ou de la carte :
                         </label>
                         <div style={{ display: "flex", gap: "8px" }}>
                           <input
@@ -11615,7 +11788,7 @@
                               e.preventDefault();
                               validerCode(codeManuel);
                             }}
-                            placeholder="Ex: 260167"
+                            placeholder="Ex : 1902"
                             style={{
                               flex: 1,
                               padding: "10px",
