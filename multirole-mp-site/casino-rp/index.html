@@ -319,6 +319,48 @@
         })
       ];
 
+      /*
+       * Les chèques de la soirée.
+       *
+       * Les missions livrées avec le site ne sont que des exemples, et les
+       * valeurs par défaut ne s'appliquent qu'à une base vierge : une partie
+       * déjà jouée ne les verrait jamais. D'où un bouton plutôt qu'une
+       * constante — il les pose dans la table, quelle que soit l'ancienneté
+       * de la base.
+       *
+       * Aucun montant n'est fixé ici. Le site le relit dans l'admin au
+       * moment où le joueur encaisse, et pas sur le papier : les chèques
+       * peuvent donc être imprimés avant que les prix soient décidés.
+       * `donneurPar` ne sert qu'à retrouver qui distribue quoi en préparant
+       * les enveloppes.
+       */
+      const CHEQUES_SOIREE = [
+        { nom: "Mocktail", donneurPar: "le banquier" },
+        { nom: "Bons amis", donneurPar: "croupier 1" },
+        { nom: "Le pardon du patron", donneurPar: "le banquier" },
+        { nom: "La gratitude d'un tricheur", donneurPar: "le trafiquant" },
+        { nom: "Triangle amoureux", donneurPar: "croupier 2" },
+        { nom: "Rouge à lèvres 1", donneurPar: "la pleureuse" },
+        { nom: "Rouge à lèvres 2", donneurPar: "la pleureuse" },
+        { nom: "Soutien émotionnel", donneurPar: "croupier 2" },
+        { nom: "Commande d'un verre patron", donneurPar: "croupier 1" },
+        { nom: "Commande d'un verre PNJ", donneurPar: "croupier 2" },
+        { nom: "Commande d'un verre", donneurPar: "croupier 3" },
+        { nom: "Livraison croupier 1", donneurPar: "croupier 1" },
+        { nom: "Livraison croupier 2", donneurPar: "croupier 2" },
+        { nom: "Livraison croupier 3", donneurPar: "croupier 3" },
+        { nom: "Livraison mangouste", donneurPar: "la mangouste" },
+        { nom: "Livraison barman", donneurPar: "le barman" },
+        { nom: "Date", donneurPar: "croupier 3" },
+        { nom: "Sac", donneurPar: "la pleureuse" },
+        { nom: "À table", donneurPar: "le barman" },
+        { nom: "Panne d'inspiration", donneurPar: "le banquier" },
+        { nom: "Regain d'espoir", donneurPar: "le trafiquant" },
+        { nom: "Le casse", donneurPar: "la mangouste" },
+        { nom: "IKEA", donneurPar: "la mangouste" },
+        { nom: "Mauvaise herbe", donneurPar: "la mangouste" }
+      ];
+
       const libelleRoleActeur = (cle) =>
         (ROLES_ACTEURS.find((r) => r.cle === cle) || {}).nom || "";
 
@@ -5688,6 +5730,56 @@
          * le registre n'a pas à être touché — il reçoit la série entière au
          * début de chaque partie.
          */
+        /*
+         * Poser les chèques de la soirée dans la table des missions.
+         *
+         * On n'efface rien et on ne touche à aucun montant déjà réglé : un
+         * titre déjà présent est laissé tel quel. Le bouton peut donc être
+         * cliqué deux fois, ou après avoir renommé une mission, sans dégât.
+         */
+        const installerChequesSoiree = () => {
+          const connus = {};
+          (missions || []).forEach((m) => {
+            connus[String(m.nom || "").trim().toLowerCase()] = true;
+          });
+          let prochain =
+            (missions || []).reduce(
+              (haut, m) => Math.max(haut, nombreSur(m.id, 0)),
+              0
+            ) + 1;
+          const ajouts = [];
+          CHEQUES_SOIREE.forEach((c) => {
+            if (connus[c.nom.trim().toLowerCase()]) return;
+            ajouts.push({
+              id: prochain++,
+              nom: c.nom,
+              montant: 0,
+              type: "mission",
+              donneurPar: c.donneurPar
+            });
+          });
+          if (!ajouts.length) {
+            alert("Les " + CHEQUES_SOIREE.length + " chèques sont déjà là.");
+            return;
+          }
+          setMissions([...(missions || []), ...ajouts]);
+          alert(
+            ajouts.length +
+              " chèque" +
+              (ajouts.length > 1 ? "s ajoutés" : " ajouté") +
+              ".\n\n" +
+              "Tous à 0 $ : réglez les montants avant la soirée. Vous pouvez " +
+              "imprimer sans attendre, le montant n'est pas inscrit dans le " +
+              "code."
+          );
+        };
+
+        // Les missions qu'on a oublié de chiffrer. Un chèque à 0 $ s'encaisse
+        // sans rien rapporter, et personne ne s'en aperçoit avant la soirée.
+        const missionsSansMontant = (missions || []).filter(
+          (m) => nombreSur(m.montant, 0) <= 0
+        );
+
         const genererChequesPdf = () => {
           const mObj =
             missions.find((m) => m.id === Number(imprMissionId)) || missions[0];
@@ -8701,28 +8793,63 @@
                       </button>
                     </div>
                   ))}
-                  <button
-                    onClick={() =>
-                      setMissions([
-                        ...missions,
-                        {
-                          id: Date.now(),
-                          nom: "Nouvelle Mission",
-                          montant: 500,
-                          type: "mission"
-                        }
-                      ])
-                    }
+                  <div
                     style={{
-                      background: "#4CAF50",
-                      color: "#fff",
-                      border: "none",
-                      padding: "5px 10px",
+                      display: "flex",
+                      gap: "8px",
+                      alignItems: "center",
+                      flexWrap: "wrap",
                       marginBottom: "15px"
                     }}
                   >
-                    + Mission
-                  </button>
+                    <button
+                      onClick={() =>
+                        setMissions([
+                          ...missions,
+                          {
+                            id: Date.now(),
+                            nom: "Nouvelle Mission",
+                            montant: 500,
+                            type: "mission"
+                          }
+                        ])
+                      }
+                      style={{
+                        background: "#4CAF50",
+                        color: "#fff",
+                        border: "none",
+                        padding: "5px 10px"
+                      }}
+                    >
+                      + Mission
+                    </button>
+                    <button
+                      onClick={installerChequesSoiree}
+                      style={{
+                        background: "#6D4C41",
+                        color: "#fff",
+                        border: "none",
+                        padding: "5px 10px",
+                        cursor: "pointer"
+                      }}
+                    >
+                      🎭 Installer les {CHEQUES_SOIREE.length} chèques de la
+                      soirée
+                    </button>
+                    {missionsSansMontant.length > 0 && (
+                      <span
+                        style={{
+                          color: "#FFC107",
+                          fontSize: "0.8rem",
+                          fontWeight: "bold"
+                        }}
+                      >
+                        ⚠️ {missionsSansMontant.length} mission
+                        {missionsSansMontant.length > 1 ? "s" : ""} à 0 $ —
+                        un chèque encaissé ne rapporterait rien
+                      </span>
+                    )}
+                  </div>
 
                   {/* Produits */}
                   <h4 style={{ color: "#FF9800" }}>Produits Boutique</h4>
