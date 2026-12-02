@@ -41,8 +41,8 @@
         background: var(--papier);
         color: var(--encre);
         font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
-        font-size: 11.7pt;
-        line-height: 1.4;
+        font-size: 10.8pt;
+        line-height: 1.36;
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
       }
@@ -63,7 +63,7 @@
 
       h1 {
         font-family: "Bodoni Moda", "Didot", Georgia, serif;
-        font-size: 42pt;
+        font-size: 38pt;
         font-weight: 600;
         letter-spacing: 0.06em;
         margin: 0;
@@ -98,7 +98,7 @@
       }
 
       section {
-        margin-bottom: 4.6mm;
+        margin-bottom: 3.6mm;
         break-inside: avoid;
       }
 
@@ -149,7 +149,7 @@
         padding: 2.2mm 3.2mm;
         border-left: 3px solid var(--or);
         background: #fdf7e9;
-        font-size: 10.8pt;
+        font-size: 10pt;
       }
 
       .aparte strong {
@@ -165,8 +165,8 @@
 
       ol.etapes {
         margin: 0;
-        padding-left: 6.4mm;
-        font-size: 11.2pt;
+        padding-left: 6.2mm;
+        font-size: 10.4pt;
       }
 
       ol.etapes li {
@@ -175,7 +175,7 @@
 
       /* ---------- Les options ---------- */
       .option {
-        margin-bottom: 2.9mm;
+        margin-bottom: 2.4mm;
       }
 
       .option .nom {
@@ -193,7 +193,7 @@
       }
 
       .option span.texte {
-        font-size: 11.2pt;
+        font-size: 10.4pt;
       }
 
       .option em {
@@ -205,11 +205,11 @@
       table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 11.2pt;
+        font-size: 10.4pt;
       }
 
       td {
-        padding: 1.9mm 2mm;
+        padding: 1.5mm 2mm;
         border-bottom: 1px solid var(--filet);
         vertical-align: baseline;
       }
@@ -325,9 +325,11 @@
             <li>Le croupier retourne sa carte et joue en dernier.</li>
           </ol>
           <p class="aparte">
-            <strong>Le blackjack, c'est 21</strong> — en deux cartes comme en
-            quatre. Un as et une carte à 10 le donnent d'un coup, mais un 7, un
-            6 et un 8 valent exactement la même chose.
+            <strong>Deux façons d'avoir 21.</strong> Le <strong>blackjack
+            direct</strong> : un as et une carte à 10, 21 du premier coup. Le
+            <strong>21 en plusieurs cartes</strong> : vous tirez, et vous
+            tombez juste. Les deux paient, mais face à face le direct
+            l'emporte.
           </p>
         </section>
 
@@ -396,10 +398,23 @@
             </tr>
             <tr class="vedette">
               <td class="issue">
-                <strong>Blackjack</strong>
-                <em>— 21, en autant de cartes qu'il faut</em>
+                <strong>Blackjack direct</strong>
+                <em>— un as et une carte à 10</em>
               </td>
               <td class="sort gagne">une fois et demie la mise</td>
+            </tr>
+            <tr class="vedette">
+              <td class="issue">
+                <strong>21 en plusieurs cartes</strong>
+                <em>— en trois cartes ou plus</em>
+              </td>
+              <td class="sort gagne">une fois et demie la mise</td>
+            </tr>
+            <tr class="vedette">
+              <td class="issue">
+                Votre 21 en plusieurs cartes contre son blackjack direct
+              </td>
+              <td class="sort perd">mise perdue</td>
             </tr>
           </tbody>
         </table>
