@@ -263,6 +263,17 @@
         }
       ];
 
+      /*
+       * Les chèques piégés.
+       *
+       * Rien à voir avec les autres codes : celui-ci se saisit deux fois. La
+       * première l'arme au nom de qui le tape, la seconde détrousse le
+       * suivant au profit du premier. D'où un type à part, et des codes à
+       * part : six suffisent, le trafiquant n'en place pas vingt dans une
+       * soirée.
+       */
+      const SERIE_HACK = ["3109", "3920", "5893", "6896", "8443", "8965"];
+
       // Tous les codes de la série, à plat, dans l'ordre des blocs.
       const codesDeLaSerie = () => {
         const sortie = [];
@@ -316,7 +327,15 @@
             missionId: c.missionId,
             nom: (m || {}).nom || ""
           };
-        })
+        }),
+        // Les chèques piégés repartent désarmés à chaque partie : le papier
+        // ressert, le piège se remonte.
+        ...SERIE_HACK.map((code) => ({
+          hash: "HACK_" + code,
+          code: code,
+          statut: "Valide",
+          type: "Hack"
+        }))
       ];
 
       /*
@@ -2674,6 +2693,7 @@
           // de poche.
           bonusFontainePct: 20,
           tentativesGardeDuCorps: 3,
+          montantHack: 500,
           // Les montants sont en francs comme le reste de la table.
           montantArgentPoche: 50,
           montantHeritage: 100,
@@ -3118,6 +3138,10 @@
         // veut savoir laquelle il lui reste à distribuer.
         const ceQuOuvreLeCode = (q) => {
           if (!q) return "—";
+          if (q.type === "Hack")
+            return q.armeNom
+              ? `🕳️ Chèque piégé — armé par ${q.armeNom}`
+              : "🕳️ Chèque piégé — pas encore armé";
           if (q.type === "Carte") {
             const c = (cartesJeu || []).find(
               (x) => String(x.id) === String(q.carteId)
@@ -6186,6 +6210,142 @@
             joueurs.some((j) => (j.codesUtilises || []).includes(codeValide.hash))
           ) {
             alert(`${quoi} a déjà servi.`);
+            return;
+          }
+
+          /*
+           * Le chèque piégé.
+           *
+           * Deux saisies, deux personnes, un seul papier. La première l'arme
+           * au nom de qui le tape — il ne gagne rien, il pose un collet. La
+           * seconde détrousse celui qui tombe dedans, au profit du premier.
+           *
+           * Le code reste donc valide après la première saisie : c'est la
+           * seule exception à la règle du papier à usage unique, et elle est
+           * volontaire. Il meurt à la seconde.
+           */
+          if (codeValide.type === "Hack") {
+            // Premier passage : on arme, et on ne touche à aucun solde.
+            if (!codeValide.armePar) {
+              setCodesRegistre((prev) =>
+                prev.map((q) =>
+                  q.hash === codeValide.hash
+                    ? {
+                        ...q,
+                        armePar: joueurActuel.id,
+                        armeNom: joueurActuel.nom,
+                        armeQuand: new Date().toLocaleTimeString()
+                      }
+                    : q
+                )
+              );
+              setCodeManuel("");
+              alert(
+                "Chèque piégé armé.\n\n" +
+                  "Laissez-le traîner près de la borne. Le prochain joueur " +
+                  "qui le saisira sera débité à votre profit."
+              );
+              return;
+            }
+
+            // On ne se prend pas à son propre piège.
+            if (String(codeValide.armePar) === String(joueurActuel.id)) {
+              alert(
+                "Ce chèque est le vôtre.\n\n" +
+                  "Il est déjà armé et attend quelqu'un d'autre."
+              );
+              return;
+            }
+
+            const montantHack = Math.max(
+              0,
+              Math.round(nombreSur(configGlobale.montantHack, 500))
+            );
+            // Tout se décide dans la mise à jour, là où les deux soldes sont
+            // frais : deux joueurs changent à la fois, et le message vient
+            // après.
+            let issue = null;
+            setJoueurs((prev) => {
+              const victime = prev.find(
+                (j) => String(j.id) === String(joueurActuel.id)
+              );
+              const pirate = prev.find(
+                (j) => String(j.id) === String(codeValide.armePar)
+              );
+              if (!victime || !pirate || victime.id === pirate.id) {
+                issue = { quoi: "impossible" };
+                return prev;
+              }
+              // On ne met personne à découvert : le piège prend ce qu'il y a.
+              const pris = Math.min(
+                montantHack,
+                Math.max(0, nombreSur(victime.solde, 0))
+              );
+              if (pris <= 0) {
+                issue = { quoi: "vide" };
+                return prev;
+              }
+              issue = { quoi: "fait", pris, pirate: pirate.nom };
+              const heure = new Date().toLocaleTimeString();
+              return prev.map((j) => {
+                if (j.id === victime.id) {
+                  const ligne = `Chèque piégé : compte débité de ${pris}$`;
+                  return {
+                    ...j,
+                    solde: nombreSur(j.solde, 0) - pris,
+                    historique: [ligne, ...j.historique],
+                    avisBookmaker: [ligne, ...(j.avisBookmaker || [])]
+                  };
+                }
+                if (j.id === pirate.id) {
+                  const ligne = `Votre hack a mordu : +${pris}$ (${heure})`;
+                  return {
+                    ...j,
+                    solde: nombreSur(j.solde, 0) + pris,
+                    argentVole: nombreSur(j.argentVole, 0) + pris,
+                    historique: [ligne, ...j.historique],
+                    avisBookmaker: [ligne, ...(j.avisBookmaker || [])]
+                  };
+                }
+                return j;
+              });
+            });
+
+            // Le papier ne meurt que si le piège a pris. Un compte vide, ou
+            // un pirate qui a quitté la partie, le laissent armé.
+            setTimeout(() => {
+              if (!issue || issue.quoi === "impossible") {
+                alert(
+                  "Ce chèque est piégé, mais celui qui l'a armé n'est plus " +
+                    "dans la partie. Il ne se passe rien."
+                );
+                return;
+              }
+              if (issue.quoi === "vide") {
+                alert(
+                  "Ce chèque était piégé — mais votre compte est vide, il " +
+                    "n'y avait rien à prendre. Le piège reste armé."
+                );
+                return;
+              }
+              setCodesRegistre((prev) =>
+                prev.map((q) =>
+                  q.hash === codeValide.hash
+                    ? {
+                        ...q,
+                        statut: "Encaissé",
+                        parNom: joueurActuel.nom,
+                        leQuand: new Date().toLocaleTimeString()
+                      }
+                    : q
+                )
+              );
+              setCodeManuel("");
+              alert(
+                "Ce chèque était un faux.\n\n" +
+                  `Votre compte vient d'être débité de ${issue.pris}$.`
+              );
+            }, 0);
             return;
           }
 
@@ -12720,6 +12880,12 @@
                     "après quoi il quitte son poste et la carte est finie"
                   )}
                   {champCarte("Argent de poche ($)", "montantArgentPoche", 50)}
+                  {champCarte(
+                    "Hack — montant détourné ($)",
+                    "montantHack",
+                    500,
+                    "pris à qui saisit un chèque piégé, versé à qui l'a armé"
+                  )}
                   {champCarte("Héritage ($)", "montantHeritage", 100)}
                   {champCarte(
                     "Fonds d'investissement ($)",
