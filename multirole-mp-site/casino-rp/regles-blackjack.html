@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Règles du Blackjack</title>
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+    />
+    <style>
+      /* Une feuille posée sur un tapis vert, lue debout, de haut, parfois
+         dans une lumière basse. D'où le gros corps de texte, le contraste
+         franc, et le fond crème plutôt que blanc — moins dur sous les
+         lampes, et plus près du carton de table. */
+      :root {
+        --encre: #16130f;
+        --encre-douce: #5a5248;
+        --papier: #fffdf7;
+        --tapis: #14512f;
+        --or: #9a6f1f;
+        --filet: #d9d0bd;
+      }
+
+      @page {
+        size: A4;
+        margin: 11mm 12mm;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        background: var(--papier);
+        color: var(--encre);
+        font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+        font-size: 10.9pt;
+        line-height: 1.38;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .feuille {
+        max-width: 186mm;
+        margin: 0 auto;
+        padding: 1mm 0 0;
+      }
+
+      /* ---------- L'en-tête ---------- */
+      header {
+        text-align: center;
+        border-bottom: 2.5px solid var(--tapis);
+        padding-bottom: 2.4mm;
+        margin-bottom: 3.4mm;
+      }
+
+      h1 {
+        font-family: "Bodoni Moda", "Didot", Georgia, serif;
+        font-size: 36pt;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        margin: 0;
+        line-height: 1;
+        color: var(--tapis);
+        text-wrap: balance;
+      }
+
+      .accroche {
+        font-size: 12pt;
+        color: var(--encre-douce);
+        margin: 2.4mm 0 0;
+        letter-spacing: 0.02em;
+      }
+
+      .accroche strong {
+        color: var(--encre);
+        font-weight: 600;
+      }
+
+      /* ---------- Les titres de section ---------- */
+      h2 {
+        font-family: "IBM Plex Sans", sans-serif;
+        font-size: 9.2pt;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.17em;
+        color: var(--or);
+        margin: 0 0 2mm;
+        padding-bottom: 1mm;
+        border-bottom: 1px solid var(--filet);
+      }
+
+      section {
+        margin-bottom: 3.6mm;
+        break-inside: avoid;
+      }
+
+      p {
+        margin: 0 0 1.6mm;
+      }
+
+      /* ---------- La valeur des cartes ---------- */
+      .valeurs {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 3mm;
+      }
+
+      .carte-valeur {
+        border: 1px solid var(--filet);
+        border-radius: 2mm;
+        padding: 2.6mm 3mm;
+        text-align: center;
+        background: #fffaf0;
+      }
+
+      .carte-valeur .quoi {
+        font-family: "Bodoni Moda", Georgia, serif;
+        font-size: 15pt;
+        line-height: 1.1;
+        display: block;
+      }
+
+      .carte-valeur .combien {
+        font-size: 23pt;
+        font-weight: 600;
+        color: var(--tapis);
+        display: block;
+        margin-top: 0.8mm;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .carte-valeur .note {
+        font-size: 8.6pt;
+        color: var(--encre-douce);
+        display: block;
+        margin-top: 0.6mm;
+      }
+
+      .aparte {
+        margin-top: 2.4mm;
+        padding: 2.2mm 3.2mm;
+        border-left: 3px solid var(--or);
+        background: #fdf7e9;
+        font-size: 10.1pt;
+      }
+
+      .aparte strong {
+        font-weight: 600;
+      }
+
+      /* ---------- Les deux colonnes du milieu ---------- */
+      .duo {
+        display: grid;
+        grid-template-columns: 1fr 1.12fr;
+        gap: 6mm;
+      }
+
+      ol.etapes {
+        margin: 0;
+        padding-left: 6mm;
+        font-size: 10.4pt;
+      }
+
+      ol.etapes li {
+        margin-bottom: 1.1mm;
+      }
+
+      /* ---------- Les options ---------- */
+      .option {
+        margin-bottom: 2.6mm;
+      }
+
+      .option .nom {
+        font-weight: 600;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        font-size: 10.6pt;
+        color: var(--tapis);
+      }
+
+      .option .nom::after {
+        content: " — ";
+        color: var(--encre-douce);
+        letter-spacing: 0;
+      }
+
+      .option span.texte {
+        font-size: 10.4pt;
+      }
+
+      .option em {
+        color: var(--encre-douce);
+        font-style: italic;
+      }
+
+      /* ---------- La règle du croupier ---------- */
+      .regle-croupier {
+        background: var(--tapis);
+        color: #fffdf7;
+        border-radius: 2mm;
+        padding: 3.4mm 5mm;
+        text-align: center;
+        margin-bottom: 4.4mm;
+      }
+
+      .regle-croupier .chapeau {
+        font-size: 8.8pt;
+        text-transform: uppercase;
+        letter-spacing: 0.17em;
+        opacity: 0.78;
+      }
+
+      .regle-croupier .texte {
+        font-family: "Bodoni Moda", Georgia, serif;
+        font-size: 17pt;
+        font-variant-numeric: lining-nums;
+        font-feature-settings: "lnum" 1;
+        margin-top: 1.4mm;
+        line-height: 1.25;
+      }
+
+      /* ---------- Le tableau des gains ---------- */
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 10.4pt;
+      }
+
+      td {
+        padding: 1.5mm 2mm;
+        border-bottom: 1px solid var(--filet);
+        vertical-align: baseline;
+      }
+
+      tr:last-child td {
+        border-bottom: none;
+      }
+
+      td.issue {
+        width: 56%;
+      }
+
+      td.issue em {
+        color: var(--encre-douce);
+        font-style: normal;
+        font-size: 9.8pt;
+      }
+
+      td.sort {
+        text-align: right;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .gagne {
+        color: var(--tapis);
+      }
+
+      .perd {
+        color: #8c2f24;
+      }
+
+      .neutre {
+        color: var(--encre-douce);
+      }
+
+      tr.vedette td {
+        background: #fdf7e9;
+      }
+
+      tr.vedette td.issue strong {
+        color: var(--or);
+      }
+
+      footer {
+        margin-top: 3mm;
+        padding-top: 1.8mm;
+        border-top: 2.5px solid var(--tapis);
+        text-align: center;
+        font-size: 9.6pt;
+        color: var(--encre-douce);
+        letter-spacing: 0.04em;
+      }
+
+      /* À l'écran seulement : de quoi juger la page avant de l'imprimer. */
+      @media screen {
+        body {
+          background: #e8e4da;
+          padding: 8mm 0;
+        }
+        .feuille {
+          background: var(--papier);
+          padding: 11mm 12mm;
+          box-shadow: 0 2px 14px rgba(0, 0, 0, 0.18);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="feuille">
+      <header>
+        <h1>BLACKJACK</h1>
+        <p class="accroche">
+          Battre la main du croupier sans jamais dépasser
+          <strong>21</strong>
+        </p>
+      </header>
+
+      <section>
+        <h2>La valeur des cartes</h2>
+        <div class="valeurs">
+          <div class="carte-valeur">
+            <span class="quoi">As</span>
+            <span class="combien">1 ou 11</span>
+            <span class="note">à votre avantage</span>
+          </div>
+          <div class="carte-valeur">
+            <span class="quoi">Roi &middot; Dame &middot; Valet</span>
+            <span class="combien">10</span>
+            <span class="note">toutes les figures</span>
+          </div>
+          <div class="carte-valeur">
+            <span class="quoi">2 à 10</span>
+            <span class="combien">leur chiffre</span>
+            <span class="note">la couleur ne compte pas</span>
+          </div>
+        </div>
+        <p class="aparte">
+          <strong>L'as est souple.</strong> Avec un as et un 6, votre main vaut
+          7 <em>ou</em> 17 : vous choisissez au moment de décider. Si compter 11
+          vous ferait dépasser 21, l'as redescend à 1 tout seul.
+        </p>
+      </section>
+
+      <div class="duo">
+        <section>
+          <h2>Le déroulement</h2>
+          <ol class="etapes">
+            <li>Vous misez.</li>
+            <li>Deux cartes pour chaque joueur, faces visibles.</li>
+            <li>Deux cartes pour le croupier : une visible, une cachée.</li>
+            <li>Chaque joueur joue son tour, l'un après l'autre.</li>
+            <li>Le croupier retourne sa carte et joue en dernier.</li>
+          </ol>
+          <p class="aparte">
+            <strong>Le blackjack</strong>, c'est un as accompagné d'une carte à
+            10 : 21 en deux cartes. La main la plus forte du jeu — elle bat un
+            21 obtenu en trois cartes ou plus.
+          </p>
+        </section>
+
+        <section>
+          <h2>Vos options, à votre tour</h2>
+          <div class="option">
+            <span class="nom">Rester</span
+            ><span class="texte"
+              >vous gardez votre main telle quelle et passez au suivant.</span
+            >
+          </div>
+          <div class="option">
+            <span class="nom">Tirer</span
+            ><span class="texte"
+              >une carte de plus. Autant de fois que vous voulez, tant que vous
+              ne dépassez pas 21.</span
+            >
+          </div>
+          <div class="option">
+            <span class="nom">Doubler</span
+            ><span class="texte"
+              >vous doublez votre mise et recevez <strong>une seule</strong>
+              carte, puis votre tour s'arrête.
+              <em>Sur vos deux premières cartes uniquement.</em></span
+            >
+          </div>
+          <div class="option">
+            <span class="nom">Séparer</span
+            ><span class="texte"
+              >deux cartes de même valeur deviennent deux mains. Vous remisez le
+              même montant sur la seconde et vous les jouez l'une après
+              l'autre.</span
+            >
+          </div>
+        </section>
+      </div>
+
+      <div class="regle-croupier">
+        <div class="chapeau">Le croupier ne décide rien</div>
+        <div class="texte">
+          Il tire tant qu'il a 16 ou moins.<br />
+          Il s'arrête dès qu'il a 17 ou plus.
+        </div>
+      </div>
+
+      <section>
+        <h2>Qui gagne</h2>
+        <table>
+          <tbody>
+            <tr>
+              <td class="issue">
+                Vous dépassez 21 <em>— vous sautez</em>
+              </td>
+              <td class="sort perd">mise perdue</td>
+            </tr>
+            <tr>
+              <td class="issue">
+                Le croupier dépasse 21
+                <em>— toutes les mains encore en jeu l'emportent</em>
+              </td>
+              <td class="sort gagne">vous gagnez votre mise</td>
+            </tr>
+            <tr>
+              <td class="issue">Votre main est plus forte que la sienne</td>
+              <td class="sort gagne">vous gagnez votre mise</td>
+            </tr>
+            <tr>
+              <td class="issue">Sa main est plus forte que la vôtre</td>
+              <td class="sort perd">mise perdue</td>
+            </tr>
+            <tr>
+              <td class="issue">Vous êtes à égalité</td>
+              <td class="sort neutre">mise rendue</td>
+            </tr>
+            <tr class="vedette">
+              <td class="issue">
+                <strong>Blackjack</strong> <em>— 21 en deux cartes</em>
+              </td>
+              <td class="sort gagne">une fois et demie la mise</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <footer>
+        Dépasser 21, c'est perdre sur-le-champ — même si le croupier saute
+        après vous.
+      </footer>
+    </div>
+  </body>
+</html>
