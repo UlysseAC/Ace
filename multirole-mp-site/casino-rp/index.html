@@ -2694,6 +2694,10 @@
           bonusFontainePct: 20,
           tentativesGardeDuCorps: 3,
           montantHack: 500,
+          // Ce qu'on lit sur un chèque piégé. Il doit ressembler à n'importe
+          // quel autre, et surtout donner envie de le ramasser.
+          fauxChequeNom: "Prime de fidélité",
+          fauxChequeMontant: 400,
           // Les montants sont en francs comme le reste de la table.
           montantArgentPoche: 50,
           montantHeritage: 100,
@@ -6057,6 +6061,33 @@
             if (q.statut === "Encaissé") encaisses++;
           });
           return { total: attendus.length, presents, encaisses };
+        };
+
+        /*
+         * La planche des chèques piégés.
+         *
+         * Ils sortent sur le même fond, avec un titre et un montant
+         * inventés : rien ne doit les distinguer d'un vrai chèque, sans quoi
+         * personne ne les ramasse et le piège ne sert à rien. Le registre
+         * n'est pas touché — ces codes y entrent avec le reste de la série.
+         */
+        const imprimerChequesPieges = () => {
+          const nom =
+            String(configGlobale.fauxChequeNom || "").trim() ||
+            "Prime de fidélité";
+          const montant = Math.max(
+            0,
+            Math.round(nombreSur(configGlobale.fauxChequeMontant, 400))
+          );
+          setChequesImprimerie(
+            SERIE_HACK.map((code) => ({
+              genre: "mission",
+              hash: "HACK_" + code,
+              code: code,
+              nom: nom,
+              montant: montant
+            }))
+          );
         };
 
         /*
@@ -10124,6 +10155,83 @@
                       }}
                     >
                       Compléter la série
+                    </button>
+                  </div>
+
+                  {/* Les chèques piégés : de vrais faux chèques. */}
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "10px",
+                      alignItems: "flex-end",
+                      marginTop: "14px",
+                      paddingTop: "14px",
+                      borderTop: "1px solid #444"
+                    }}
+                  >
+                    <div style={{ flex: 2 }}>
+                      <label style={{ fontSize: "0.78rem" }}>
+                        Chèques piégés — titre affiché :
+                      </label>
+                      <ChampSaisie
+                        value={configGlobale.fauxChequeNom || ""}
+                        onChange={(e) =>
+                          setConfigGlobale({
+                            ...configGlobale,
+                            fauxChequeNom: e.target.value
+                          })
+                        }
+                        placeholder="Prime de fidélité"
+                        aria-label="Titre du faux chèque"
+                        style={{ width: "100%", padding: "8px" }}
+                      />
+                      <div
+                        style={{
+                          color: "#777",
+                          fontSize: "0.75rem",
+                          marginTop: "3px"
+                        }}
+                      >
+                        {SERIE_HACK.length} chèques, sur le même fond que les
+                        vrais. Rien ne doit les en distinguer — sans quoi
+                        personne ne les ramasse et le piège ne sert à rien. Ce
+                        titre n'existe pas dans les missions : le montant
+                        affiché ne sera jamais versé.
+                      </div>
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <label style={{ fontSize: "0.78rem" }}>Montant affiché :</label>
+                      <ChampSaisie
+                        type="number"
+                        value={
+                          configGlobale.fauxChequeMontant === undefined
+                            ? 400
+                            : configGlobale.fauxChequeMontant
+                        }
+                        onChange={(e) =>
+                          setConfigGlobale({
+                            ...configGlobale,
+                            fauxChequeMontant: Number(e.target.value)
+                          })
+                        }
+                        aria-label="Montant du faux chèque"
+                        style={{ width: "100%", padding: "8px" }}
+                      />
+                    </div>
+                    <button
+                      onClick={imprimerChequesPieges}
+                      style={{
+                        padding: "8px 15px",
+                        background: "#5D4037",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: "6px",
+                        fontWeight: "bold",
+                        cursor: "pointer",
+                        whiteSpace: "nowrap"
+                      }}
+                    >
+                      🕳️ Imprimer les pièges
                     </button>
                   </div>
 
