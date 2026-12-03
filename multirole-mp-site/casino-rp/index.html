@@ -5922,12 +5922,32 @@
          * mission ajoutée le mois prochain prend ses propres codes sans
          * déranger ceux qui sont déjà sur du papier.
          */
+        // Combien de codes une mission possède au juste.
+        const codesDeLaMission = (id) =>
+          (serieCheques || []).filter(
+            (c) => String(c.missionId) === String(id)
+          ).length;
+
+        /*
+         * Combien une mission en veut.
+         *
+         * Sa propre valeur si on lui en a donné une, sinon celle du champ
+         * commun. Zéro est une réponse valable : une mission dont on ne
+         * distribue pas de chèque — un rôle qui ne paie rien — n'a pas à
+         * encombrer la planche.
+         */
+        const exemplairesVoulus = (m) => {
+          const propre = (m || {}).exemplaires;
+          if (propre === undefined || propre === null || propre === "")
+            return Math.max(1, Math.round(nombreSur(qteSerieCheque, 10)));
+          return Math.max(0, Math.round(nombreSur(propre, 0)));
+        };
+
         const completerSerieCheques = () => {
           if (!(missions || []).length) {
             alert("Aucune mission dans la partie.");
             return;
           }
-          const combien = Math.max(1, Math.round(nombreSur(qteSerieCheque, 10)));
           // Tout ce qui est déjà pris : les cartes, la série, le registre.
           const pris = numerosOccupes();
           codesDeLaSerie().forEach((c) => {
@@ -5941,17 +5961,31 @@
             compte[String(c.missionId)] = (compte[String(c.missionId)] || 0) + 1;
           });
           const ajouts = [];
+          // Les missions qui en ont déjà plus qu'on ne leur en demande : on
+          // ne retire rien, du papier est peut-être déjà imprimé, mais il
+          // faut le dire plutôt que de laisser croire au compte demandé.
+          const enTrop = [];
           (missions || []).forEach((m) => {
             const deja = compte[String(m.id)] || 0;
-            for (let i = deja; i < combien; i++)
+            const veut = exemplairesVoulus(m);
+            if (deja > veut) {
+              enTrop.push(`${m.nom} : ${deja} au lieu de ${veut}`);
+              return;
+            }
+            for (let i = deja; i < veut; i++)
               ajouts.push({ code: genererNumeroUnique(pris), missionId: m.id });
           });
+          const resteALaFin = enTrop.length
+            ? "\n\nPlus que demandé, et rien n'a été retiré :\n" +
+              enTrop.join("\n") +
+              "\n\nLes codes en trop restent valides. Imprimez-en moins, " +
+              "ou laissez-les dormir."
+            : "";
           if (!ajouts.length) {
             alert(
               "Rien à ajouter.\n\n" +
-                "Chaque mission a déjà ses " +
-                combien +
-                " chèques. Augmentez la quantité pour en créer d'autres."
+                "Chaque mission a déjà le nombre de chèques demandé." +
+                resteALaFin
             );
             return;
           }
@@ -5962,7 +5996,8 @@
               (ajouts.length > 1 ? "s de chèque créés" : " de chèque créé") +
               ".\n\n" +
               "Imprimez-les mission par mission : ces codes ne changeront " +
-              "plus, et le papier resservira d'une soirée sur l'autre."
+              "plus, et le papier resservira d'une soirée sur l'autre." +
+              resteALaFin
           );
         };
 
@@ -8906,6 +8941,24 @@
 
                   {/* Missions */}
                   <h4 style={{ color: "#4CAF50" }}>Missions</h4>
+                  {missions.length > 0 && (
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "10px",
+                        marginBottom: "4px",
+                        fontSize: "0.72rem",
+                        color: "#888",
+                        letterSpacing: "0.08em",
+                        textTransform: "uppercase"
+                      }}
+                    >
+                      <span style={{ flex: 2 }}>Titre du chèque</span>
+                      <span style={{ flex: 1 }}>Montant ($)</span>
+                      <span style={{ flex: 1 }}>Exemplaires</span>
+                      <span style={{ width: "34px" }} />
+                    </div>
+                  )}
                   {missions.map((m, idx) => (
                     <div
                       key={m.id}
@@ -8933,8 +8986,59 @@
                           n[idx].montant = Number(e.target.value);
                           setMissions(n);
                         }}
+                        aria-label={`Montant de la mission ${idx + 1}`}
                         style={{ flex: 1, padding: "5px" }}
                       />
+                      {/* Combien de chèques imprimer pour cette mission.
+                          Vide = la valeur commune de l'Imprimerie. Le petit
+                          chiffre à droite dit combien de codes existent déjà,
+                          car c'est lui qui décide de la planche. */}
+                      <div
+                        style={{
+                          flex: 1,
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "6px"
+                        }}
+                      >
+                        <ChampSaisie
+                          type="number"
+                          min="0"
+                          value={
+                            m.exemplaires === undefined || m.exemplaires === null
+                              ? ""
+                              : m.exemplaires
+                          }
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            let n = [...missions];
+                            n[idx] = {
+                              ...n[idx],
+                              exemplaires:
+                                String(v).trim() === "" ? "" : Number(v)
+                            };
+                            setMissions(n);
+                          }}
+                          placeholder={String(
+                            Math.max(1, Math.round(nombreSur(qteSerieCheque, 10)))
+                          )}
+                          aria-label={`Exemplaires de la mission ${idx + 1}`}
+                          style={{ flex: 1, padding: "5px", minWidth: 0 }}
+                        />
+                        <span
+                          style={{
+                            fontSize: "0.72rem",
+                            color:
+                              codesDeLaMission(m.id) >= exemplairesVoulus(m)
+                                ? "#4CAF50"
+                                : "#FFC107",
+                            whiteSpace: "nowrap"
+                          }}
+                          title="codes créés sur codes demandés"
+                        >
+                          {codesDeLaMission(m.id)}/{exemplairesVoulus(m)}
+                        </span>
+                      </div>
                       <button
                         onClick={() =>
                           setMissions(
@@ -9761,7 +9865,8 @@
                       >
                         {missions.map((m) => (
                           <option key={m.id} value={m.id}>
-                            {m.nom} ({m.montant}$)
+                            {m.nom} ({m.montant}$) — {codesDeLaMission(m.id)}{" "}
+                            chèque{codesDeLaMission(m.id) > 1 ? "s" : ""}
                           </option>
                         ))}
                       </select>
@@ -9980,10 +10085,13 @@
                       <div style={{ marginTop: "3px" }}>
                         À faire une seule fois, avant d'imprimer quoi que ce
                         soit. Chaque mission reçoit les codes qui lui manquent
-                        pour atteindre la quantité demandée ; ceux qui
-                        existent ne bougent jamais, et une mission ajoutée
-                        plus tard prend les siens sans déranger le papier déjà
-                        imprimé.
+                        pour atteindre sa quantité ; ceux qui existent ne
+                        bougent jamais, et une mission ajoutée plus tard prend
+                        les siens sans déranger le papier déjà imprimé.
+                        <br />
+                        Le nombre se règle <strong>mission par mission</strong>,
+                        dans la colonne « Exemplaires » de la table. Celles
+                        qu'on laisse vides prennent le chiffre ci-contre.
                       </div>
                       <div style={{ marginTop: "5px", color: "#999" }}>
                         Le montant n'est pas inscrit dans le code : un chèque
@@ -9992,7 +10100,7 @@
                       </div>
                     </div>
                     <div style={{ width: "90px" }}>
-                      <label style={{ fontSize: "0.78rem" }}>Par mission :</label>
+                      <label style={{ fontSize: "0.78rem" }}>Par défaut :</label>
                       <input
                         type="number"
                         min="1"
