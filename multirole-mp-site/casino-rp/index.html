@@ -269,8 +269,11 @@
        * Rien à voir avec les autres codes : celui-ci se saisit deux fois. La
        * première l'arme au nom de qui le tape, la seconde détrousse le
        * suivant au profit du premier. D'où un type à part, et des codes à
-       * part : six suffisent, le trafiquant n'en place pas vingt dans une
-       * soirée.
+       * part.
+       *
+       * Ces six-là sont livrés avec le site, et ne bougeront jamais : du
+       * papier peut déjà les porter. Les suivants se tirent à la demande et
+       * se rangent dans la base, comme ceux des missions.
        */
       const SERIE_HACK = ["3109", "3920", "5893", "6896", "8443", "8965"];
 
@@ -293,7 +296,7 @@
        * zéro — ce qui n'enlève rien à la règle du soir même : un code servi
        * reste mort jusqu'à la partie suivante.
        */
-      const entreesDeLaSerie = (cartes, cheques, lesMissions) => [
+      const entreesDeLaSerie = (cartes, cheques, lesMissions, piegues) => [
         ...codesDeLaSerie().map((c) => {
           const modele = (cartes || []).find(
             (x) => String(x.id) === String(c.carteId)
@@ -330,9 +333,9 @@
         }),
         // Les chèques piégés repartent désarmés à chaque partie : le papier
         // ressert, le piège se remonte.
-        ...SERIE_HACK.map((code) => ({
-          hash: "HACK_" + code,
-          code: code,
+        ...(piegues || []).map((code) => ({
+          hash: "HACK_" + String(code),
+          code: String(code),
           statut: "Valide",
           type: "Hack"
         }))
@@ -2698,6 +2701,7 @@
           // quel autre, et surtout donner envie de le ramasser.
           fauxChequeNom: "Prime de fidélité",
           fauxChequeMontant: 400,
+          fauxChequeExemplaires: 6,
           // Les montants sont en francs comme le reste de la table.
           montantArgentPoche: 50,
           montantHeritage: 100,
@@ -3178,6 +3182,8 @@
          * revient au même : les codes ne bougent plus, et le papier ressert.
          */
         const [serieCheques, setSerieCheques] = useEtatPartage("serieCheques", []);
+        // Les codes piégés tirés en plus des six livrés.
+        const [serieHack, setSerieHack] = useEtatPartage("serieHack", []);
         const [qteSerieCheque, setQteSerieCheque] = React.useState(10);
 
         /*
@@ -3768,7 +3774,7 @@
           // panne qu'on cherche à ne plus revoir. Les codes de chèques, eux,
           // sont tirés pour une soirée et disparaissent avec elle.
           setCodesRegistre(
-            entreesDeLaSerie(cartesJeu, serieCheques, missions)
+            entreesDeLaSerie(cartesJeu, serieCheques, missions, codesHack())
           );
           // Le bookmaker : paris en cours, argent engagé dans les projets, et
           // l'horloge de la soirée qui cadence courses et blocs.
@@ -5895,7 +5901,7 @@
             connus[String(q.code)] = true;
           });
           const ajouts = [];
-          entreesDeLaSerie(cartesJeu, serieCheques, missions).forEach((e) => {
+          entreesDeLaSerie(cartesJeu, serieCheques, missions, codesHack()).forEach((e) => {
             if (connus[e.code]) return;
             connus[e.code] = true;
             ajouts.push(e);
@@ -5926,6 +5932,21 @@
          * mission ajoutée le mois prochain prend ses propres codes sans
          * déranger ceux qui sont déjà sur du papier.
          */
+        // Tous les codes piégés : les six livrés, puis ceux qu'on a ajoutés.
+        const codesHack = () => [
+          ...SERIE_HACK,
+          ...(serieHack || []).map((c) => String(c))
+        ];
+
+        // Combien de pièges l'organisateur veut en tout.
+        const hackVoulus = () =>
+          Math.max(
+            0,
+            Math.round(
+              nombreSur(configGlobale.fauxChequeExemplaires, SERIE_HACK.length)
+            )
+          );
+
         // Combien de codes une mission possède au juste.
         const codesDeLaMission = (id) =>
           (serieCheques || []).filter(
@@ -5979,13 +6000,43 @@
             for (let i = deja; i < veut; i++)
               ajouts.push({ code: genererNumeroUnique(pris), missionId: m.id });
           });
+          // Les pièges suivent la même règle : on complète, on ne retire
+          // jamais. Leurs codes tiennent sur quatre chiffres comme les six
+          // livrés, et doivent éviter tout ce qui est déjà pris.
+          const piegesActuels = codesHack();
+          const piegesVoulus = hackVoulus();
+          const nouveauxPieges = [];
+          if (piegesVoulus > piegesActuels.length) {
+            piegesActuels.forEach((c) => {
+              pris[String(c)] = true;
+            });
+            while (piegesActuels.length + nouveauxPieges.length < piegesVoulus) {
+              let essai = null;
+              for (let i = 0; i < 500 && !essai; i++) {
+                const n = String(Math.floor(1000 + Math.random() * 9000));
+                if (!pris[n]) {
+                  pris[n] = true;
+                  essai = n;
+                }
+              }
+              if (!essai) break;
+              nouveauxPieges.push(essai);
+            }
+          } else if (piegesVoulus < piegesActuels.length) {
+            enTrop.push(
+              `Chèques piégés : ${piegesActuels.length} au lieu de ${piegesVoulus}`
+            );
+          }
+          if (nouveauxPieges.length)
+            setSerieHack((prec) => [...(prec || []), ...nouveauxPieges]);
+
           const resteALaFin = enTrop.length
             ? "\n\nPlus que demandé, et rien n'a été retiré :\n" +
               enTrop.join("\n") +
               "\n\nLes codes en trop restent valides. Imprimez-en moins, " +
               "ou laissez-les dormir."
             : "";
-          if (!ajouts.length) {
+          if (!ajouts.length && !nouveauxPieges.length) {
             alert(
               "Rien à ajouter.\n\n" +
                 "Chaque mission a déjà le nombre de chèques demandé." +
@@ -5993,11 +6044,14 @@
             );
             return;
           }
-          setSerieCheques((prec) => [...(prec || []), ...ajouts]);
+          if (ajouts.length) setSerieCheques((prec) => [...(prec || []), ...ajouts]);
           alert(
             ajouts.length +
               " code" +
               (ajouts.length > 1 ? "s de chèque créés" : " de chèque créé") +
+              (nouveauxPieges.length
+                ? `, et ${nouveauxPieges.length} chèque${nouveauxPieges.length > 1 ? "s" : ""} piégé${nouveauxPieges.length > 1 ? "s" : ""}`
+                : "") +
               ".\n\n" +
               "Imprimez-les mission par mission : ces codes ne changeront " +
               "plus, et le papier resservira d'une soirée sur l'autre." +
@@ -6027,7 +6081,7 @@
             )
           )
             return;
-          const neuves = entreesDeLaSerie(cartesJeu, serieCheques, missions);
+          const neuves = entreesDeLaSerie(cartesJeu, serieCheques, missions, codesHack());
           const deLaSerie = {};
           neuves.forEach((e) => {
             deLaSerie[e.code] = true;
@@ -6051,7 +6105,7 @@
           (codesRegistre || []).forEach((q) => {
             parCode[String(q.code)] = q;
           });
-          const attendus = entreesDeLaSerie(cartesJeu, serieCheques, missions);
+          const attendus = entreesDeLaSerie(cartesJeu, serieCheques, missions, codesHack());
           let presents = 0;
           let encaisses = 0;
           attendus.forEach((e) => {
@@ -6080,10 +6134,10 @@
             Math.round(nombreSur(configGlobale.fauxChequeMontant, 400))
           );
           setChequesImprimerie(
-            SERIE_HACK.map((code) => ({
+            codesHack().map((code) => ({
               genre: "mission",
-              hash: "HACK_" + code,
-              code: code,
+              hash: "HACK_" + String(code),
+              code: String(code),
               nom: nom,
               montant: montant
             }))
@@ -10206,11 +10260,44 @@
                           marginTop: "3px"
                         }}
                       >
-                        {SERIE_HACK.length} chèques, sur le même fond que les
-                        vrais. Rien ne doit les en distinguer — sans quoi
-                        personne ne les ramasse et le piège ne sert à rien. Ce
-                        titre n'existe pas dans les missions : le montant
-                        affiché ne sera jamais versé.
+                        Sur le même fond que les vrais chèques. Rien ne doit
+                        les en distinguer — sans quoi personne ne les ramasse
+                        et le piège ne sert à rien. Ce titre n'existe pas dans
+                        les missions : le montant affiché ne sera jamais
+                        versé.
+                      </div>
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <label style={{ fontSize: "0.78rem" }}>Exemplaires :</label>
+                      <ChampSaisie
+                        type="number"
+                        min="0"
+                        value={
+                          configGlobale.fauxChequeExemplaires === undefined
+                            ? SERIE_HACK.length
+                            : configGlobale.fauxChequeExemplaires
+                        }
+                        onChange={(e) =>
+                          setConfigGlobale({
+                            ...configGlobale,
+                            fauxChequeExemplaires: Number(e.target.value)
+                          })
+                        }
+                        aria-label="Exemplaires du faux chèque"
+                        style={{ width: "100%", padding: "8px" }}
+                      />
+                      <div
+                        style={{
+                          fontSize: "0.72rem",
+                          marginTop: "3px",
+                          color:
+                            codesHack().length >= hackVoulus()
+                              ? "#4CAF50"
+                              : "#FFC107"
+                        }}
+                      >
+                        {codesHack().length}/{hackVoulus()} — « Compléter la
+                        série » crée ce qui manque
                       </div>
                     </div>
                     <div style={{ flex: 1 }}>
