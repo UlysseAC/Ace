@@ -7359,6 +7359,60 @@
           setRefusEntree("");
         };
 
+        /*
+         * La double casquette.
+         *
+         * Quand une seule personne tient le guichet et le poste du
+         * bookmaker — faute d'acteurs, ou le temps d'une pause —, revenir au
+         * menu entre chaque joueur coûte trop de secondes. Les deux écrans
+         * portent donc le même couple d'onglets, au même endroit.
+         *
+         * Le poste du bookmaker demande son code la première fois ; ensuite
+         * l'aller-retour est immédiat, l'appareil reste reconnu.
+         *
+         * À savoir : quitter le poste rend le jeton d'arbitrage, et c'est
+         * lui qui solde les courses. Rien ne se perd pour autant — en
+         * revenant, le poste solde d'un coup tout ce qui s'est terminé
+         * pendant l'absence.
+         */
+        const ongletsDeuxPostes = (courant) => (
+          <div
+            style={{
+              display: "flex",
+              borderRadius: "8px",
+              overflow: "hidden",
+              border: "1px solid #555"
+            }}
+          >
+            {[
+              { cle: "banquier", libelle: "🏦 Guichet", couleur: "#FF9800" },
+              { cle: "bookmaker", libelle: "🎩 Bookmaker", couleur: "#00838F" }
+            ].map((o) => {
+              const ici = o.cle === courant;
+              return (
+                <button
+                  key={o.cle}
+                  onClick={() => {
+                    if (!ici) setInterfaceActive(o.cle);
+                  }}
+                  aria-current={ici ? "page" : undefined}
+                  style={{
+                    padding: "10px 16px",
+                    border: "none",
+                    background: ici ? o.couleur : "#2a2a2a",
+                    color: ici ? "#fff" : "#9e9e9e",
+                    fontWeight: "bold",
+                    cursor: ici ? "default" : "pointer",
+                    whiteSpace: "nowrap"
+                  }}
+                >
+                  {o.libelle}
+                </button>
+              );
+            })}
+          </div>
+        );
+
         // ========================================================
         // ================= RENDU DES INTERFACES =================
         // ========================================================
@@ -14484,6 +14538,7 @@
               >
                 <h1 style={{ color: "#00838F", margin: 0 }}>🎩 Bookmaker</h1>
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                  {ongletsDeuxPostes("bookmaker")}
                   <button
                     onClick={() => setVitrine({ mode: "accueil" })}
                     className="checkbox-btn"
@@ -16774,12 +16829,15 @@
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "10px",
                   marginBottom: "20px"
                 }}
               >
                 <h1 style={{ color: "#FF9800", margin: 0 }}>
                   🏦 Guichet Banquier
                 </h1>
+                {ongletsDeuxPostes("banquier")}
                 <button
                   onClick={exporterBaseExcel}
                   style={{
