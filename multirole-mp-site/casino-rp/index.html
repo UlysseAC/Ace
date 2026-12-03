@@ -8336,6 +8336,9 @@
                         if (
                           !confirm(
                             "La soirée a déjà démarré. Remettre les horloges à zéro ?\n\n" +
+                              (pauseSoiree
+                                ? "La pause en cours est levée.\n\n"
+                                : "") +
                               "Les courses repartent de la n°1 et les blocs d'investissement du bloc 1. " +
                               "Les projets déjà financés, réussis ou échoués redeviennent ouverts, " +
                               "toutes leurs places libres.\n\n" +
@@ -8371,6 +8374,17 @@
                       // l'impôt resterait devant l'horloge et plus aucun
                       // prélèvement ne tomberait de la soirée.
                       setDernierBlocImpose(0);
+                      /*
+                       * Et on lève la pause.
+                       *
+                       * Sans ça, une soirée mise en pause et jamais reprise
+                       * laissait l'horloge figée à l'instant de la pause
+                       * pendant que le départ, lui, était daté de maintenant.
+                       * Tout ce qui se compte depuis le début partait alors à
+                       * l'envers : « bloc -12546 », « départ dans 112927 min ».
+                       * Une soirée qui démarre en pause n'a aucun sens.
+                       */
+                      setPauseSoiree(null);
                       setSoireeDebut(Date.now());
                     }}
                     style={{
