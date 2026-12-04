@@ -3757,6 +3757,7 @@
           avisBookmaker: [],
           codesUtilises: [],
           missionsFaites: [],
+          objetsTrouves: [],
           produitsAchetes: [],
           penalitesSubies: []
         });
@@ -4076,7 +4077,15 @@
         if (!surLaPiste) soldesGeles.current = null;
         else if (!soldesGeles.current) {
           const pris = {};
-          joueursActifs.forEach((j) => (pris[j.id] = j.solde));
+          // Le compte d'objets se fige avec le solde : il est au classement,
+          // il ne doit pas bouger plus que lui pendant la course.
+          joueursActifs.forEach(
+            (j) =>
+              (pris[j.id] = {
+                solde: j.solde,
+                objets: [...(j.objetsTrouves || [])]
+              })
+          );
           soldesGeles.current = pris;
         }
         // Un joueur créé pendant la course n'a pas de solde retenu : on prend
@@ -4085,7 +4094,11 @@
           ? joueursActifs.map((j) =>
               soldesGeles.current[j.id] === undefined
                 ? j
-                : { ...j, solde: soldesGeles.current[j.id] }
+                : {
+                    ...j,
+                    solde: soldesGeles.current[j.id].solde,
+                    objetsTrouves: soldesGeles.current[j.id].objets
+                  }
             )
           : joueursActifs;
 
@@ -6232,6 +6245,7 @@
                 let codesNv = [...j.codesUtilises, hashSimule];
                 let listMissionsFaites = [...j.missionsFaites];
                 let fontaineNv = !!j.fontaineActive;
+                let objetsNv = [...(j.objetsTrouves || [])];
 
                 if (type === "mission") {
                   // La Fontaine de Jouvence, si elle est armée : elle majore
@@ -6256,6 +6270,20 @@
                     fontaineNv = false;
                   }
                   listMissionsFaites.push(objetDonnee.id);
+                  /*
+                   * Les objets de la fin.
+                   *
+                   * Une mission marquée « objet » rapporte de l'argent comme
+                   * les autres, mais laisse en plus une trace visible : le
+                   * classement de la salle montre qui en a rapporté, et
+                   * combien. On garde le nom plutôt qu'un simple compteur —
+                   * il sert à relire l'historique et à savoir lequel.
+                   */
+                  if (objetDonnee.estObjet) {
+                    objetsNv.push(objetDonnee.nom);
+                    histNv[0] =
+                      `Objet rapporté [${objetDonnee.nom}] : +${base + bonus}$`;
+                  }
                 } else if (type === "carte") {
                   // L'heure du ramassage : c'est d'elle que part le temps de
                   // garde avant de pouvoir jouer la carte.
@@ -6271,7 +6299,8 @@
                   historique: histNv,
                   codesUtilises: codesNv,
                   missionsFaites: listMissionsFaites,
-                  fontaineActive: fontaineNv
+                  fontaineActive: fontaineNv,
+                  objetsTrouves: objetsNv
                 };
               }
               return j;
@@ -9109,6 +9138,9 @@
                       <span style={{ flex: 2 }}>Titre du chèque</span>
                       <span style={{ flex: 1 }}>Montant ($)</span>
                       <span style={{ flex: 1 }}>Exemplaires</span>
+                      <span style={{ width: "36px", textAlign: "center" }}>
+                        Objet
+                      </span>
                       <span style={{ width: "34px" }} />
                     </div>
                   )}
@@ -9192,6 +9224,32 @@
                           {codesDeLaMission(m.id)}/{exemplairesVoulus(m)}
                         </span>
                       </div>
+                      {/* Un objet de la fin : il paie comme une mission,
+                          mais il se voit en plus au classement de la salle. */}
+                      <button
+                        onClick={() => {
+                          let n = [...missions];
+                          n[idx] = { ...n[idx], estObjet: !n[idx].estObjet };
+                          setMissions(n);
+                        }}
+                        title={
+                          m.estObjet
+                            ? "Compte comme un objet au classement — cliquer pour retirer"
+                            : "Marquer comme objet de la fin"
+                        }
+                        aria-label={`Objet pour la mission ${idx + 1}`}
+                        aria-pressed={!!m.estObjet}
+                        style={{
+                          width: "36px",
+                          background: m.estObjet ? "#8D6E63" : "#2a2a2a",
+                          border: "1px solid " + (m.estObjet ? "#A1887F" : "#444"),
+                          borderRadius: "4px",
+                          cursor: "pointer",
+                          filter: m.estObjet ? "none" : "grayscale(1) opacity(0.45)"
+                        }}
+                      >
+                        🏺
+                      </button>
                       <button
                         onClick={() =>
                           setMissions(
@@ -16734,9 +16792,31 @@
                             );
                           })()}
                         </span>
-                        <strong style={{ color: "#4CAF50" }}>
-                          {j.solde.toLocaleString()} $
-                        </strong>
+                        <span
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "16px"
+                          }}
+                        >
+                          {/* Les objets de la fin. L'écran se regarde du fond
+                              de la salle : un chiffre, pas une liste. */}
+                          {(j.objetsTrouves || []).length > 0 && (
+                            <span
+                              style={{
+                                color: "#FFD54F",
+                                fontWeight: "bold",
+                                whiteSpace: "nowrap"
+                              }}
+                              title={(j.objetsTrouves || []).join(", ")}
+                            >
+                              🏺 {(j.objetsTrouves || []).length}
+                            </span>
+                          )}
+                          <strong style={{ color: "#4CAF50" }}>
+                            {j.solde.toLocaleString()} $
+                          </strong>
+                        </span>
                       </div>
                         );
                       })}
