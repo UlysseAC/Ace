@@ -3164,7 +3164,17 @@
 
         // États Banquier & Boutique
         const [joueurASupprimer, setJoueurASupprimer] = React.useState(null);
-        const [joueurBanquierId, setJoueurBanquierId] = React.useState("steph");
+        /*
+         * Le joueur servi au guichet.
+         *
+         * L'identifiant livré désignait un joueur nommé — il ne correspond
+         * plus à rien depuis que les comptes portent des numéros, et le
+         * guichet servait alors personne : le panier se validait sans rien
+         * faire et sans rien dire. On repart donc du premier compte tant que
+         * le banquier n'a pas choisi, et le choix reste maître dès qu'il
+         * désigne quelqu'un.
+         */
+        const [joueurBanquierId, setJoueurBanquierId] = React.useState("");
         const [rechercheBanquier, setRechercheBanquier] = React.useState("");
         const [selectionBanquier, setSelectionBanquier] = React.useState([]);
 
@@ -3238,6 +3248,10 @@
         const [serieHack, setSerieHack] = useEtatPartage("serieHack", []);
         const [qteSerieCheque, setQteSerieCheque] = React.useState(10);
         const [imprFinQui, setImprFinQui] = React.useState("");
+        // Le guichet libre : un montant, un motif, et à qui ça va.
+        const [montantTransac, setMontantTransac] = React.useState("");
+        const [motifTransac, setMotifTransac] = React.useState("");
+        const [destTransac, setDestTransac] = React.useState("");
 
         /*
          * Le casting du soir, et les discussions.
@@ -6817,6 +6831,14 @@
          * faisait échouer l'opération sans le moindre message : le croupier
          * appuyait, et rien ne se passait.
          */
+        // Le compte servi au guichet : celui que le banquier a choisi, ou le
+        // premier de la table tant qu'il n'a touché à rien.
+        const idServiAuGuichet = joueurs.some(
+          (j) => String(j.id) === String(joueurBanquierId)
+        )
+          ? String(joueurBanquierId)
+          : String((joueurs[0] || {}).id || "");
+
         const idServiAuCroupier = joueurs.some(
           (j) => String(j.id) === String(joueurCroupierId)
         )
@@ -7083,10 +7105,97 @@
           }
         };
 
+        /*
+         * Le guichet libre.
+         *
+         * Tout ce que la soirée invente et que la boutique ne prévoit pas :
+         * racheter un objet à un acteur, se faire rembourser, régler un pari
+         * de table. Le banquier saisit un montant, un motif, et dit où ça va.
+         *
+         * Sans destinataire, l'argent sort du jeu ou y entre — il passe à un
+         * acteur, qui n'a pas de compte. Avec un destinataire, il change
+         * simplement de poche : c'est un virement entre deux joueurs, et le
+         * total en circulation ne bouge pas.
+         *
+         * `sens` vaut 1 pour créditer, -1 pour débiter ; il est ignoré quand
+         * il y a un destinataire, un virement allant toujours du guichet vers
+         * lui.
+         */
+        const transactionLibre = (sens) => {
+          const jB = joueurs.find((j) => String(j.id) === String(idServiAuGuichet));
+          if (!jB) {
+            alert("Aucun joueur au guichet : la partie n'a aucun compte.");
+            return;
+          }
+          const montant = Math.round(nombreSur(montantTransac, 0));
+          if (montant <= 0) {
+            alert("Saisissez un montant supérieur à zéro.");
+            return;
+          }
+          const motif = String(motifTransac || "").trim() || "Transaction au guichet";
+          const vers = destTransac
+            ? joueurs.find((j) => String(j.id) === String(destTransac))
+            : null;
+          if (destTransac && !vers) {
+            alert("Le destinataire n'existe plus.");
+            return;
+          }
+          if (vers && String(vers.id) === String(jB.id)) {
+            alert("Le destinataire est le joueur du guichet.");
+            return;
+          }
+          // Un débit ne met personne à découvert, comme le panier.
+          const sort = vers || sens < 0;
+          if (sort && nombreSur(jB.solde, 0) < montant) {
+            alert(
+              `Solde insuffisant : ${jB.nom} a ${nombreSur(jB.solde, 0)}$.`
+            );
+            return;
+          }
+          const phrase = vers
+            ? `Virer ${montant}$ de ${jB.nom} vers ${vers.nom} ?`
+            : sens < 0
+              ? `Débiter ${montant}$ à ${jB.nom} ?`
+              : `Créditer ${montant}$ à ${jB.nom} ?`;
+          if (!window.confirm(`${phrase}\n\nMotif : ${motif}`)) return;
+
+          setJoueurs((prev) =>
+            prev.map((j) => {
+              if (String(j.id) === String(jB.id)) {
+                const delta = vers ? -montant : sens * montant;
+                const ligne = vers
+                  ? `Guichet : ${montant}$ versés à ${vers.nom} — ${motif}`
+                  : `Guichet : ${delta > 0 ? "+" : "−"}${montant}$ — ${motif}`;
+                return {
+                  ...j,
+                  solde: nombreSur(j.solde, 0) + delta,
+                  historique: [ligne, ...j.historique]
+                };
+              }
+              if (vers && String(j.id) === String(vers.id)) {
+                const ligne = `Guichet : +${montant}$ de la part de ${jB.nom} — ${motif}`;
+                return {
+                  ...j,
+                  solde: nombreSur(j.solde, 0) + montant,
+                  historique: [ligne, ...j.historique],
+                  avisBookmaker: [ligne, ...(j.avisBookmaker || [])]
+                };
+              }
+              return j;
+            })
+          );
+          setMontantTransac("");
+          setMotifTransac("");
+          setDestTransac("");
+        };
+
         const validerPanierBanquier = () => {
           if (selectionBanquier.length === 0) return;
-          const jB = joueurs.find((j) => j.id === joueurBanquierId);
-          if (!jB) return;
+          const jB = joueurs.find((j) => String(j.id) === String(idServiAuGuichet));
+          if (!jB) {
+            alert("Aucun joueur au guichet : la partie n'a aucun compte.");
+            return;
+          }
 
           let coutTotal = 0,
             gainsTotal = 0,
@@ -17202,7 +17311,7 @@
                     Sélectionner le Joueur au guichet :
                   </label>
                   <select
-                    value={joueurBanquierId}
+                    value={idServiAuGuichet}
                     onChange={(e) => setJoueurBanquierId(e.target.value)}
                     style={{
                       width: "100%",
@@ -17317,6 +17426,181 @@
                 >
                   ✅ VALIDER LE PANIER ({selectionBanquier.length})
                 </button>
+
+                {/* Le guichet libre : ce que la boutique ne prévoit pas.
+                    Racheter un objet à un acteur, rembourser, régler un pari
+                    de table — un montant, un motif, et où ça va. */}
+                <div
+                  style={{
+                    background: "#1a1a1a",
+                    border: "1px solid #444",
+                    borderRadius: "10px",
+                    padding: "15px",
+                    marginTop: "6px"
+                  }}
+                >
+                  <div
+                    style={{
+                      color: "#888",
+                      fontSize: "0.72rem",
+                      letterSpacing: "1.5px",
+                      textTransform: "uppercase",
+                      marginBottom: "10px"
+                    }}
+                  >
+                    💸 Transaction libre
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "10px",
+                      flexWrap: "wrap",
+                      alignItems: "flex-end"
+                    }}
+                  >
+                    <div style={{ width: "130px" }}>
+                      <label style={{ fontSize: "0.78rem", color: "#aaa" }}>
+                        Montant
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={montantTransac}
+                        onChange={(e) => setMontantTransac(e.target.value)}
+                        placeholder="0"
+                        aria-label="Montant de la transaction"
+                        style={{
+                          width: "100%",
+                          padding: "10px",
+                          background: "#333",
+                          color: "#fff",
+                          border: "1px solid #555",
+                          borderRadius: "6px",
+                          fontSize: "1.1rem",
+                          boxSizing: "border-box"
+                        }}
+                      />
+                    </div>
+                    <div style={{ flex: 2, minWidth: "170px" }}>
+                      <label style={{ fontSize: "0.78rem", color: "#aaa" }}>
+                        Motif
+                      </label>
+                      <input
+                        type="text"
+                        value={motifTransac}
+                        onChange={(e) => setMotifTransac(e.target.value)}
+                        placeholder="Rachat du totem"
+                        aria-label="Motif de la transaction"
+                        style={{
+                          width: "100%",
+                          padding: "10px",
+                          background: "#333",
+                          color: "#fff",
+                          border: "1px solid #555",
+                          borderRadius: "6px",
+                          boxSizing: "border-box"
+                        }}
+                      />
+                    </div>
+                    <div style={{ flex: 2, minWidth: "170px" }}>
+                      <label style={{ fontSize: "0.78rem", color: "#aaa" }}>
+                        Vers un autre joueur
+                      </label>
+                      <select
+                        value={destTransac}
+                        onChange={(e) => setDestTransac(e.target.value)}
+                        aria-label="Destinataire de la transaction"
+                        style={{
+                          width: "100%",
+                          padding: "10px",
+                          background: "#333",
+                          color: "#fff",
+                          border: "1px solid #555",
+                          borderRadius: "6px",
+                          boxSizing: "border-box"
+                        }}
+                      >
+                        <option value="">— personne (hors jeu)</option>
+                        {joueurs
+                          .filter((j) => String(j.id) !== String(idServiAuGuichet))
+                          .map((j) => (
+                            <option key={j.id} value={j.id}>
+                              {j.nom}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "10px",
+                      marginTop: "12px",
+                      flexWrap: "wrap"
+                    }}
+                  >
+                    {destTransac ? (
+                      <button
+                        onClick={() => transactionLibre(-1)}
+                        style={{
+                          flex: 1,
+                          minWidth: "180px",
+                          padding: "12px",
+                          background: "#7B1FA2",
+                          color: "#fff",
+                          border: "none",
+                          borderRadius: "6px",
+                          fontWeight: "bold",
+                          cursor: "pointer"
+                        }}
+                      >
+                        ↔️ Virer au joueur choisi
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => transactionLibre(-1)}
+                          style={{
+                            flex: 1,
+                            minWidth: "140px",
+                            padding: "12px",
+                            background: "#C62828",
+                            color: "#fff",
+                            border: "none",
+                            borderRadius: "6px",
+                            fontWeight: "bold",
+                            cursor: "pointer"
+                          }}
+                        >
+                          ↙️ Débiter
+                        </button>
+                        <button
+                          onClick={() => transactionLibre(1)}
+                          style={{
+                            flex: 1,
+                            minWidth: "140px",
+                            padding: "12px",
+                            background: "#2E7D32",
+                            color: "#fff",
+                            border: "none",
+                            borderRadius: "6px",
+                            fontWeight: "bold",
+                            cursor: "pointer"
+                          }}
+                        >
+                          ↗️ Créditer
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  <div
+                    style={{ color: "#777", fontSize: "0.76rem", marginTop: "8px" }}
+                  >
+                    {destTransac
+                      ? "L'argent change de poche : rien n'entre ni ne sort du jeu."
+                      : "Sans destinataire, l'argent sort du jeu ou y entre — il passe à un acteur, qui n'a pas de compte."}
+                  </div>
+                </div>
               </div>
 
               <div style={{ marginTop: "20px", textAlign: "center" }}>
