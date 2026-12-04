@@ -3237,6 +3237,7 @@
         // Les codes piégés tirés en plus des six livrés.
         const [serieHack, setSerieHack] = useEtatPartage("serieHack", []);
         const [qteSerieCheque, setQteSerieCheque] = React.useState(10);
+        const [imprFinQui, setImprFinQui] = React.useState("");
 
         /*
          * Le casting du soir, et les discussions.
@@ -5870,7 +5871,9 @@
               // qu'un seul objet trouvé.
               objetNom: c.objet,
               donneurPar: c.qui,
-              exemplaires: 2
+              // Un objet ne se vend qu'une fois : le chèque d'un couple
+              // donné ne peut servir qu'une fois, donc un seul suffit.
+              exemplaires: 1
             });
           });
           if (!ajouts.length) {
@@ -5883,9 +5886,9 @@
               " chèque" +
               (ajouts.length > 1 ? "s ajoutés" : " ajouté") +
               ", montants compris.\n\n" +
-              "Deux exemplaires chacun : de quoi présenter un objet plusieurs " +
-              "fois sans tomber à court. Ajustez ce que vous voulez dans la " +
-              "table, puis « Compléter la série »."
+              "Un exemplaire chacun, puisqu'un objet ne se vend qu'une fois. " +
+              "Lancez « Compléter la série », puis imprimez paquet par " +
+              "paquet : chaque acteur repart avec ses six chèques."
           );
         };
 
@@ -6233,6 +6236,73 @@
             if (q.statut === "Encaissé") encaisses++;
           });
           return { total: attendus.length, presents, encaisses };
+        };
+
+        /*
+         * Les paquets de la fin.
+         *
+         * Chaque acteur tient un chèque pour chacun des six objets : il ne
+         * sait pas lequel on va lui apporter, il doit pouvoir payer dans tous
+         * les cas. Imprimer mission par mission demanderait trente-six
+         * passages à l'imprimante, puis un tri ; on sort donc un paquet par
+         * personne, prêt à distribuer.
+         */
+        const personnagesDeLaFin = () => {
+          const vus = [];
+          (missions || []).forEach((m) => {
+            if (!m.estObjet || !m.donneurPar) return;
+            if (vus.indexOf(m.donneurPar) === -1) vus.push(m.donneurPar);
+          });
+          return vus;
+        };
+
+        const imprimerPaquetFin = (qui) => {
+          const lesSiennes = (missions || []).filter(
+            (m) => m.estObjet && (!qui || m.donneurPar === qui)
+          );
+          if (!lesSiennes.length) {
+            alert(
+              "Aucun chèque d'objet" +
+                (qui ? ` pour ${qui}` : "") +
+                ".\n\nInstallez les chèques de la fin dans la table des missions."
+            );
+            return;
+          }
+          const planche = [];
+          const sansCode = [];
+          lesSiennes.forEach((m) => {
+            const codes = (serieCheques || []).filter(
+              (c) => String(c.missionId) === String(m.id)
+            );
+            if (!codes.length) {
+              sansCode.push(m.nom);
+              return;
+            }
+            codes.forEach((c) =>
+              planche.push({
+                genre: "mission",
+                hash: "CHQ_" + c.code,
+                code: String(c.code),
+                nom: m.nom,
+                montant: m.montant
+              })
+            );
+          });
+          if (!planche.length) {
+            alert(
+              "Ces chèques n'ont pas encore de codes.\n\n" +
+                "Lancez « Compléter la série » juste en dessous, puis revenez."
+            );
+            return;
+          }
+          setChequesImprimerie(planche);
+          if (sansCode.length)
+            alert(
+              sansCode.length +
+                " chèque(s) sans code, laissés de côté :\n" +
+                sansCode.join("\n") +
+                "\n\nLancez « Compléter la série », puis réimprimez."
+            );
         };
 
         /*
@@ -10459,6 +10529,60 @@
                       Compléter la série
                     </button>
                   </div>
+
+                  {/* Les paquets de la fin : six chèques par acteur. */}
+                  {personnagesDeLaFin().length > 0 && (
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "10px",
+                        alignItems: "flex-end",
+                        marginTop: "14px",
+                        paddingTop: "14px",
+                        borderTop: "1px solid #444"
+                      }}
+                    >
+                      <div style={{ flex: 2 }}>
+                        <label style={{ fontSize: "0.78rem" }}>
+                          Paquet de la fin :
+                        </label>
+                        <select
+                          value={imprFinQui}
+                          onChange={(e) => setImprFinQui(e.target.value)}
+                          aria-label="Personnage du paquet de la fin"
+                          style={{ width: "100%", padding: "8px" }}
+                        >
+                          <option value="">Tout le monde (à trier)</option>
+                          {personnagesDeLaFin().map((q) => (
+                            <option key={q} value={q}>
+                              {q}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div style={{ flex: 2, fontSize: "0.78rem", color: "#777" }}>
+                        Chaque acteur tient un chèque par objet : il ne sait
+                        pas lequel on va lui apporter. Sortez un paquet par
+                        personne — six feuilles à distribuer, aucun tri à
+                        faire.
+                      </div>
+                      <button
+                        onClick={() => imprimerPaquetFin(imprFinQui)}
+                        style={{
+                          padding: "8px 15px",
+                          background: "#8D6E63",
+                          color: "#fff",
+                          border: "none",
+                          borderRadius: "6px",
+                          fontWeight: "bold",
+                          cursor: "pointer",
+                          whiteSpace: "nowrap"
+                        }}
+                      >
+                        🏺 Imprimer le paquet
+                      </button>
+                    </div>
+                  )}
 
                   {/* Les chèques piégés : de vrais faux chèques. */}
                   <div
