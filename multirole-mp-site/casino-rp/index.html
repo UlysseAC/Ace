@@ -473,8 +473,8 @@
           nom: "Rouge à lèvres",
           etapes: [
           { role: "pleureuse", quand: "spontanément, auprès des joueurs", dire: "Ça ne va pas du tout… je crois que mon mari, [C1], me trompe.", vers: "croupier1", cheque: "" },
-          { role: "croupier1", quand: "toute la soirée, passivement", dire: "Tu ne dis rien. Tu portes une trace de rouge à lèvres, idéalement au poignet, et tu la laisses se voir.", vers: "pleureuse", cheque: "" },
-          { role: "barman", quand: "toute la soirée, passivement", dire: "Tu ne dis rien. Tu portes du rouge à lèvres, bien visible.", vers: "pleureuse", cheque: "" },
+          { role: "croupier1", quand: "toute la soirée, passivement", dire: "Tu ne dis rien. Tu portes une trace de rouge à lèvres, idéalement au poignet, et tu la laisses se voir.", vers: "", cheque: "" },
+          { role: "barman", quand: "toute la soirée, passivement", dire: "Tu ne dis rien. Tu portes du rouge à lèvres, bien visible.", vers: "", cheque: "" },
           { role: "pleureuse", quand: "on te rapporte le rouge à lèvres sur [C1]", dire: "Au poignet… je le savais.", vers: "", cheque: "rouge à lèvres 1" },
           { role: "pleureuse", quand: "on te rapporte que [BM] en porte", dire: "Elle ? Depuis le début, sous mes yeux.", vers: "", cheque: "rouge à lèvres 2" }
           ]
@@ -487,10 +487,10 @@
           { role: "croupier1", quand: "tu lâches ça dans le vide, sans t'adresser à personne", dire: "Je me rafraîchirais bien le gosier avec un cocktail à la fleur de rose…", vers: "barman", cheque: "" },
           { role: "croupier2", quand: "tu lâches ça dans le vide", dire: "Un cocktail à la fleur d'oranger, tiens.", vers: "barman", cheque: "" },
           { role: "croupier3", quand: "tu lâches ça dans le vide", dire: "Un cocktail à la fleur d'hibiscus.", vers: "barman", cheque: "" },
-          { role: "barman", quand: "on te demande un cocktail à la fleur d'oranger", dire: "L'oranger ? C'est une fleur qui pousse dans les endroits insalubres.", vers: "securite1", cheque: "" },
-          { role: "barman", quand: "on te demande un cocktail à l'hibiscus", dire: "L'hibiscus ne pousse que dans le froid.", vers: "securite1", cheque: "" },
-          { role: "barman", quand: "on te demande un cocktail à la pétale de rose", dire: "La rose, c'est une fleur aux arômes très riches.", vers: "securite1", cheque: "" },
-          { role: "barman", quand: "on te rapporte une de ces trois fleurs", dire: "Tu donnes le cocktail correspondant, puis tu rends discrètement la fleur à [S1] pour qu'il la recache.", vers: "securite1", cheque: "" },
+          { role: "barman", quand: "on te demande un cocktail à la fleur d'oranger", dire: "L'oranger ? C'est une fleur qui pousse dans les endroits insalubres.", vers: "", cheque: "" },
+          { role: "barman", quand: "on te demande un cocktail à l'hibiscus", dire: "L'hibiscus ne pousse que dans le froid.", vers: "", cheque: "" },
+          { role: "barman", quand: "on te demande un cocktail à la pétale de rose", dire: "La rose, c'est une fleur aux arômes très riches.", vers: "", cheque: "" },
+          { role: "barman", quand: "on te rapporte une de ces trois fleurs", dire: "Tu donnes le cocktail correspondant, puis tu rends discrètement la fleur à [S1] pour qu'il la recache.", vers: "", cheque: "" },
           { role: "croupier1", quand: "on t'apporte le cocktail à la rose", dire: "Ah, enfin quelqu'un qui écoute.", vers: "", cheque: "commande d'un verre patron" },
           { role: "croupier2", quand: "on t'apporte le cocktail à la fleur d'oranger", dire: "Parfait. Merci.", vers: "", cheque: "commande d'un verre PNJ" },
           { role: "croupier3", quand: "on t'apporte le cocktail à l'hibiscus", dire: "Exactement ce qu'il me fallait.", vers: "", cheque: "commande d'un verre" }
@@ -556,7 +556,7 @@
           id: "K",
           nom: "Farine",
           etapes: [
-          { role: "trafiquant", quand: "à tout moment, tu chauffes un joueur", dire: "J'ai de la farine à écouler. Va la livrer : [C1], [C2], [C3] et [BM] sont preneurs. Ils te paieront à la livraison. — tu lui remets les pochetons.", vers: "croupier1", cheque: "" },
+          { role: "trafiquant", quand: "à tout moment, tu chauffes un joueur", dire: "J'ai de la farine à écouler. Va la livrer : [C1], [C2], [C3] et [BM] sont preneurs. Ils te paieront à la livraison. — tu lui remets les pochetons.", vers: "", cheque: "" },
           { role: "croupier1", quand: "un joueur t'apporte un pocheton de la part de [TR]", dire: "Ah, enfin. Discrètement, s'il te plaît.", vers: "", cheque: "livraison croupier 1" },
           { role: "croupier2", quand: "un joueur t'apporte un pocheton de la part de [TR]", dire: "Pose ça là. On ne s'est jamais parlé.", vers: "", cheque: "livraison croupier 2" },
           { role: "croupier3", quand: "un joueur t'apporte un pocheton de la part de [TR]", dire: "Juste à temps. Merci.", vers: "", cheque: "livraison croupier 3" },
@@ -8906,24 +8906,31 @@
                             </span>
                             {e.dire ? "« " + e.dire + " »" : "—"}
                           </div>
-                          <div
-                            style={{
-                              fontSize: "0.95rem",
-                              marginTop: "4px",
-                              fontFamily: "Arial, sans-serif"
-                            }}
-                          >
-                            <span
+                          {/* Pas de destinataire, pas de ligne. Une étape
+                              passive — porter du rouge à lèvres, surveiller
+                              la salle — n'envoie personne nulle part, et
+                              l'écrire quand même ajoute une ligne à lire
+                              pour rien. */}
+                          {e.destination && e.destination.genre !== "fin" ? (
+                            <div
                               style={{
-                                fontSize: "0.72rem",
-                                letterSpacing: "1px",
-                                color: "#555"
+                                fontSize: "0.95rem",
+                                marginTop: "4px",
+                                fontFamily: "Arial, sans-serif"
                               }}
                             >
-                              TU ENVOIES VERS&nbsp;
-                            </span>
-                            <strong>{texteDestination(e.destination)}</strong>
-                          </div>
+                              <span
+                                style={{
+                                  fontSize: "0.72rem",
+                                  letterSpacing: "1px",
+                                  color: "#555"
+                                }}
+                              >
+                                TU ENVOIES VERS&nbsp;
+                              </span>
+                              <strong>{texteDestination(e.destination)}</strong>
+                            </div>
+                          ) : null}
                           {/* Le chèque : ce que l'acteur sort de sa poche. En
                               soirée, c'est la ligne qu'il cherche en premier. */}
                           {e.cheque ? (
