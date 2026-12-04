@@ -378,6 +378,7 @@
         { nom: "À table", donneurPar: "le barman" },
         { nom: "Panne d'inspiration", donneurPar: "le banquier" },
         { nom: "Regain d'espoir", donneurPar: "le trafiquant" },
+        { nom: "Réassort", donneurPar: "le trafiquant" },
         { nom: "Le casse", donneurPar: "la mangouste" },
         { nom: "IKEA", donneurPar: "la mangouste" },
         { nom: "Mauvaise herbe", donneurPar: "la mangouste" }
@@ -560,7 +561,10 @@
           { role: "croupier1", quand: "un joueur t'apporte un pocheton de la part de [TR]", dire: "Ah, enfin. Discrètement, s'il te plaît.", vers: "", cheque: "livraison croupier 1" },
           { role: "croupier2", quand: "un joueur t'apporte un pocheton de la part de [TR]", dire: "Pose ça là. On ne s'est jamais parlé.", vers: "", cheque: "livraison croupier 2" },
           { role: "croupier3", quand: "un joueur t'apporte un pocheton de la part de [TR]", dire: "Juste à temps. Merci.", vers: "", cheque: "livraison croupier 3" },
-          { role: "barman", quand: "un joueur t'apporte un pocheton de la part de [TR]", dire: "Range ça sous le comptoir, vite.", vers: "", cheque: "livraison barman" }
+          { role: "barman", quand: "un joueur t'apporte un pocheton de la part de [TR]", dire: "Range ça sous le comptoir, vite.", vers: "", cheque: "livraison barman" },
+          { role: "trafiquant", quand: "ton sachet est vide — tu le montres au joueur", dire: "Je suis à sec. Va me chercher un sac chez [BQ], il m'en garde toujours un en réserve. Et discrètement.", vers: "banquier", cheque: "" },
+          { role: "banquier", quand: "un joueur vient chercher un sac de farine pour [TR]", dire: "Encore ? Il va finir par se faire prendre. Tenez — et ne traînez pas.", vers: "trafiquant", cheque: "" },
+          { role: "trafiquant", quand: "un joueur te rapporte le sac de farine", dire: "Ah, tu me sauves la soirée.", vers: "", cheque: "Réassort" }
           ]
         },
         {
