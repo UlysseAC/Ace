@@ -647,9 +647,11 @@
       // le cas courant ; les trois autres cas sont des phrases, parce qu'un
       // acteur qui lit sa feuille en soirée ne doit pas avoir à deviner.
       const texteDestination = (d) => {
-        if (!d || d.genre === "fin") return "fin de chaîne — garde l'information";
+        if (!d || d.genre === "fin") return "personne — tu n'envoies nulle part";
+        // L'autre « personne » : un rôle que le casting n'a pas pourvu. C'est
+        // un trou, pas un choix, et la feuille doit le dire autrement.
         if (d.genre === "personne")
-          return "PERSONNE — " + d.role + " n'est pas tenu ce soir";
+          return "⚠️ ce soir, " + d.role + " n'est tenu par personne";
         if (d.genre === "soi")
           return "c'est toi (" + d.role + ") — enchaîne toi-même";
         return String(d.prenom || "").toUpperCase() + " (" + d.role + ")";
@@ -8554,7 +8556,7 @@
                             aria-label={"Destinataire de l'étape " + (d.id || "?") + (k + 1)}
                             style={styleSelect}
                           >
-                            <option value="">— fin de chaîne</option>
+                            <option value="">— personne</option>
                             {ROLES_ACTEURS.map((r) => (
                               <option key={r.cle} value={r.cle}>
                                 vers {r.nom}
