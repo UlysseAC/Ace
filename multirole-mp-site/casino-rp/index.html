@@ -383,6 +383,58 @@
         { nom: "Mauvaise herbe", donneurPar: "la mangouste" }
       ];
 
+      /*
+       * Les chèques de la fin.
+       *
+       * Six objets à rapporter, six personnages qui peuvent les recevoir, et
+       * un prix par couple : le bon destinataire paie 1000, un proche 300,
+       * deux tièdes 150, deux étrangers 80.
+       *
+       * La grille est équilibrée à dessein. Chaque personnage est le bon
+       * destinataire d'un objet et le proche d'un autre, et paie deux fois
+       * 150 et deux fois 80 — soit 1760 au total, comme tous les autres.
+       * Sans cet équilibre, les joueurs repéreraient vite le personnage
+       * généreux et lui apporteraient tout.
+       */
+      const CHEQUES_FIN = [
+        { objet: "Ancienne monnaie", qui: "Banquier", montant: 1000 },
+        { objet: "Ancienne monnaie", qui: "Pleureuse", montant: 80 },
+        { objet: "Ancienne monnaie", qui: "Sécurité", montant: 150 },
+        { objet: "Ancienne monnaie", qui: "Mangouste", montant: 300 },
+        { objet: "Ancienne monnaie", qui: "Croupier 1", montant: 150 },
+        { objet: "Ancienne monnaie", qui: "Barman", montant: 80 },
+        { objet: "Collier en or", qui: "Banquier", montant: 80 },
+        { objet: "Collier en or", qui: "Pleureuse", montant: 1000 },
+        { objet: "Collier en or", qui: "Sécurité", montant: 80 },
+        { objet: "Collier en or", qui: "Mangouste", montant: 150 },
+        { objet: "Collier en or", qui: "Croupier 1", montant: 150 },
+        { objet: "Collier en or", qui: "Barman", montant: 300 },
+        { objet: "Pierre précieuse", qui: "Banquier", montant: 300 },
+        { objet: "Pierre précieuse", qui: "Pleureuse", montant: 150 },
+        { objet: "Pierre précieuse", qui: "Sécurité", montant: 1000 },
+        { objet: "Pierre précieuse", qui: "Mangouste", montant: 150 },
+        { objet: "Pierre précieuse", qui: "Croupier 1", montant: 80 },
+        { objet: "Pierre précieuse", qui: "Barman", montant: 80 },
+        { objet: "Tableau", qui: "Banquier", montant: 150 },
+        { objet: "Tableau", qui: "Pleureuse", montant: 300 },
+        { objet: "Tableau", qui: "Sécurité", montant: 80 },
+        { objet: "Tableau", qui: "Mangouste", montant: 1000 },
+        { objet: "Tableau", qui: "Croupier 1", montant: 80 },
+        { objet: "Tableau", qui: "Barman", montant: 150 },
+        { objet: "Chat porte-bonheur", qui: "Banquier", montant: 80 },
+        { objet: "Chat porte-bonheur", qui: "Pleureuse", montant: 150 },
+        { objet: "Chat porte-bonheur", qui: "Sécurité", montant: 300 },
+        { objet: "Chat porte-bonheur", qui: "Mangouste", montant: 80 },
+        { objet: "Chat porte-bonheur", qui: "Croupier 1", montant: 1000 },
+        { objet: "Chat porte-bonheur", qui: "Barman", montant: 150 },
+        { objet: "Totem péruvien", qui: "Banquier", montant: 150 },
+        { objet: "Totem péruvien", qui: "Pleureuse", montant: 80 },
+        { objet: "Totem péruvien", qui: "Sécurité", montant: 150 },
+        { objet: "Totem péruvien", qui: "Mangouste", montant: 80 },
+        { objet: "Totem péruvien", qui: "Croupier 1", montant: 300 },
+        { objet: "Totem péruvien", qui: "Barman", montant: 1000 }
+      ];
+
       const libelleRoleActeur = (cle) =>
         (ROLES_ACTEURS.find((r) => r.cle === cle) || {}).nom || "";
 
@@ -5784,6 +5836,59 @@
          * titre déjà présent est laissé tel quel. Le bouton peut donc être
          * cliqué deux fois, ou après avoir renommé une mission, sans dégât.
          */
+        /*
+         * Poser les trente-six chèques de la fin.
+         *
+         * Mêmes précautions que pour les autres : on n'efface rien, on ne
+         * touche à aucun montant déjà réglé, et un titre déjà présent est
+         * laissé tel quel. Tous sont marqués « objet » : rapporter une pièce
+         * au mauvais personnage reste rapporter une pièce, et le classement
+         * doit le montrer.
+         */
+        const installerChequesFin = () => {
+          const connus = {};
+          (missions || []).forEach((m) => {
+            connus[String(m.nom || "").trim().toLowerCase()] = true;
+          });
+          let prochain =
+            (missions || []).reduce(
+              (haut, m) => Math.max(haut, nombreSur(m.id, 0)),
+              0
+            ) + 1;
+          const ajouts = [];
+          CHEQUES_FIN.forEach((c) => {
+            const nom = `${c.objet} — ${c.qui}`;
+            if (connus[nom.trim().toLowerCase()]) return;
+            ajouts.push({
+              id: prochain++,
+              nom: nom,
+              montant: c.montant,
+              type: "mission",
+              estObjet: true,
+              // Le nom nu de l'objet : c'est lui que compte le classement,
+              // pour qu'une pièce promenée de personne en personne ne vaille
+              // qu'un seul objet trouvé.
+              objetNom: c.objet,
+              donneurPar: c.qui,
+              exemplaires: 2
+            });
+          });
+          if (!ajouts.length) {
+            alert("Les " + CHEQUES_FIN.length + " chèques de la fin sont déjà là.");
+            return;
+          }
+          setMissions([...(missions || []), ...ajouts]);
+          alert(
+            ajouts.length +
+              " chèque" +
+              (ajouts.length > 1 ? "s ajoutés" : " ajouté") +
+              ", montants compris.\n\n" +
+              "Deux exemplaires chacun : de quoi présenter un objet plusieurs " +
+              "fois sans tomber à court. Ajustez ce que vous voulez dans la " +
+              "table, puis « Compléter la série »."
+          );
+        };
+
         const installerChequesSoiree = () => {
           const connus = {};
           (missions || []).forEach((m) => {
@@ -6280,7 +6385,12 @@
                    * il sert à relire l'historique et à savoir lequel.
                    */
                   if (objetDonnee.estObjet) {
-                    objetsNv.push(objetDonnee.nom);
+                    // Un objet promené de personne en personne ne compte
+                    // qu'une fois : le classement dit combien de pièces on a
+                    // eues entre les mains, pas combien de fois on les a
+                    // présentées.
+                    const quoi = objetDonnee.objetNom || objetDonnee.nom;
+                    if (objetsNv.indexOf(quoi) === -1) objetsNv.push(quoi);
                     histNv[0] =
                       `Objet rapporté [${objetDonnee.nom}] : +${base + bonus}$`;
                   }
@@ -9310,6 +9420,18 @@
                     >
                       🎭 Installer les {CHEQUES_SOIREE.length} chèques de la
                       soirée
+                    </button>
+                    <button
+                      onClick={installerChequesFin}
+                      style={{
+                        background: "#8D6E63",
+                        color: "#fff",
+                        border: "none",
+                        padding: "5px 10px",
+                        cursor: "pointer"
+                      }}
+                    >
+                      🏺 Installer les {CHEQUES_FIN.length} chèques de la fin
                     </button>
                     {missionsSansMontant.length > 0 && (
                       <span
