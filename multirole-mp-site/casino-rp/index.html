@@ -435,6 +435,211 @@
         { objet: "Totem péruvien", qui: "Barman", montant: 1000 }
       ];
 
+      /*
+       * Les discussions de la soirée.
+       *
+       * Elles ne parlent qu'en rôles : les prénoms se posent à l'impression,
+       * d'après le casting. Un bouton les installe, pour la même raison que
+       * les chèques — les valeurs par défaut ne s'appliquent qu'à une base
+       * vierge, et une partie déjà jouée ne les verrait jamais.
+       */
+      const DISCUSSIONS_SOIREE = [
+        {
+          id: "A",
+          nom: "Tricherie",
+          etapes: [
+          { role: "croupier1", quand: "spontanément, à un joueur qui s'assoit", dire: "[TR] ne vient plus jouer à ma table. Je ne sais pas pourquoi.", vers: "trafiquant", cheque: "" },
+          { role: "trafiquant", quand: "on te demande pourquoi tu ne joues plus à la table de [C1]", dire: "On m'a surpris en train de tricher avec lui. Je suis banni de sa table. J'aimerais faire passer une lettre d'excuses au grand patron, mais je ne sais pas qui peut le contacter.", vers: "", cheque: "" },
+          { role: "croupier1", quand: "un joueur revient en disant que [TR] a été banni pour triche", dire: "Ah, c'est donc ça. Merci de l'info.", vers: "", cheque: "bons amis" },
+          { role: "croupier2", quand: "au hasard d'une conversation", dire: "Il paraît que seul [BQ] est en contact avec le grand patron.", vers: "banquier", cheque: "" },
+          { role: "croupier3", quand: "au hasard d'une conversation", dire: "Il paraît que seul [BQ] est en contact avec le grand patron.", vers: "banquier", cheque: "" },
+          { role: "trafiquant", quand: "un joueur revient en disant que c'est [BQ] qui contacte le patron", dire: "Alors porte-lui ça. — tu lui remets ta lettre d'excuses.", vers: "banquier", cheque: "" },
+          { role: "banquier", quand: "un joueur t'apporte la lettre d'excuses de [TR]", dire: "Je la transmets au patron. — tu lui remets l'autorisation du patron.", vers: "trafiquant", cheque: "le pardon du patron" },
+          { role: "trafiquant", quand: "un joueur te rapporte l'autorisation du patron", dire: "Enfin. Tu ne sais pas ce que ça représente pour moi.", vers: "", cheque: "la gratitude d'un tricheur" }
+          ]
+        },
+        {
+          id: "B",
+          nom: "Triangle amoureux",
+          etapes: [
+          { role: "croupier2", quand: "en confidence, à un joueur", dire: "J'ai une confidence… j'ai un crush sur [S1]. Tu veux bien me dire si [S1] serait intéressé ?", vers: "securite1", cheque: "" },
+          { role: "securite1", quand: "on te parle de [C2]", dire: "[C2] ? Non… moi c'est [C3] que je préfère.", vers: "croupier3", cheque: "" },
+          { role: "croupier3", quand: "on te parle de [S1]", dire: "[S1] ? Non… moi c'est [C2] que je préfère.", vers: "croupier2", cheque: "" },
+          { role: "croupier2", quand: "un joueur revient en disant que [S1] préfère [C3]", dire: "…ah. Bon. Merci quand même.", vers: "", cheque: "triangle amoureux" }
+          ]
+        },
+        {
+          id: "C",
+          nom: "Rouge à lèvres",
+          etapes: [
+          { role: "pleureuse", quand: "spontanément, auprès des joueurs", dire: "Ça ne va pas du tout… je crois que mon mari, [C1], me trompe.", vers: "croupier1", cheque: "" },
+          { role: "croupier1", quand: "toute la soirée, passivement", dire: "Tu ne dis rien. Tu portes une trace de rouge à lèvres, idéalement au poignet, et tu la laisses se voir.", vers: "pleureuse", cheque: "" },
+          { role: "barman", quand: "toute la soirée, passivement", dire: "Tu ne dis rien. Tu portes du rouge à lèvres, bien visible.", vers: "pleureuse", cheque: "" },
+          { role: "pleureuse", quand: "on te rapporte le rouge à lèvres sur [C1]", dire: "Au poignet… je le savais.", vers: "", cheque: "rouge à lèvres 1" },
+          { role: "pleureuse", quand: "on te rapporte que [BM] en porte", dire: "Elle ? Depuis le début, sous mes yeux.", vers: "", cheque: "rouge à lèvres 2" }
+          ]
+        },
+        {
+          id: "D",
+          nom: "Commande d'un verre",
+          etapes: [
+          { role: "securite1", quand: "avant l'ouverture", dire: "Tu caches dans la salle les trois fleurs qui servent d'ingrédient aux cocktails de [BM].", vers: "", cheque: "" },
+          { role: "croupier1", quand: "tu lâches ça dans le vide, sans t'adresser à personne", dire: "Je me rafraîchirais bien le gosier avec un cocktail à la fleur de rose…", vers: "barman", cheque: "" },
+          { role: "croupier2", quand: "tu lâches ça dans le vide", dire: "Un cocktail à la fleur d'oranger, tiens.", vers: "barman", cheque: "" },
+          { role: "croupier3", quand: "tu lâches ça dans le vide", dire: "Un cocktail à la fleur d'hibiscus.", vers: "barman", cheque: "" },
+          { role: "barman", quand: "on te demande un cocktail à la fleur d'oranger", dire: "L'oranger ? C'est une fleur qui pousse dans les endroits insalubres.", vers: "securite1", cheque: "" },
+          { role: "barman", quand: "on te demande un cocktail à l'hibiscus", dire: "L'hibiscus ne pousse que dans le froid.", vers: "securite1", cheque: "" },
+          { role: "barman", quand: "on te demande un cocktail à la pétale de rose", dire: "La rose, c'est une fleur aux arômes très riches.", vers: "securite1", cheque: "" },
+          { role: "barman", quand: "on te rapporte une de ces trois fleurs", dire: "Tu donnes le cocktail correspondant, puis tu rends discrètement la fleur à [S1] pour qu'il la recache.", vers: "securite1", cheque: "" },
+          { role: "croupier1", quand: "on t'apporte le cocktail à la rose", dire: "Ah, enfin quelqu'un qui écoute.", vers: "", cheque: "commande d'un verre patron" },
+          { role: "croupier2", quand: "on t'apporte le cocktail à la fleur d'oranger", dire: "Parfait. Merci.", vers: "", cheque: "commande d'un verre PNJ" },
+          { role: "croupier3", quand: "on t'apporte le cocktail à l'hibiscus", dire: "Exactement ce qu'il me fallait.", vers: "", cheque: "commande d'un verre" }
+          ]
+        },
+        {
+          id: "E",
+          nom: "Date",
+          etapes: [
+          { role: "croupier3", quand: "un joueur quitte ta table", dire: "Aidez-moi à préparer mon date, je suis occupé en tant que croupier. Achetez deux bougies, puis trouvez un gibier dehors. Il faut être deux pour le capturer, donc trouvez un compère et prenez une photo à deux.", vers: "", cheque: "" },
+          { role: "croupier3", quand: "on te rapporte les deux bougies et la photo avec l'ours", dire: "Vous êtes deux sur la photo ? Parfait.", vers: "", cheque: "date" }
+          ]
+        },
+        {
+          id: "F",
+          nom: "Tristesse d'amour",
+          etapes: [
+          { role: "croupier2", quand: "spontanément", dire: "Je m'inquiète pour [TR]. Il a l'air de noyer sa peine dans l'alcool, par moments.", vers: "trafiquant", cheque: "" },
+          { role: "trafiquant", quand: "on te demande ce qui ne va pas", dire: "C'est une peine de cœur… à cause de [BQ].", vers: "banquier", cheque: "" },
+          { role: "croupier2", quand: "on te rapporte la raison de sa peine", dire: "[BQ] ? Je ne l'aurais pas deviné.", vers: "", cheque: "soutien émotionnel" }
+          ]
+        },
+        {
+          id: "G",
+          nom: "Alcool dilué",
+          etapes: [
+          { role: "croupier1", quand: "un joueur arrive à ta table avec un verre", dire: "Dis donc… il y a vraiment de l'alcool là-dedans ? Parce que je me demande où finit tout l'alcool que le casino achète.", vers: "barman", cheque: "" },
+          { role: "croupier2", quand: "un joueur arrive à ta table avec un verre", dire: "Dis donc… il y a vraiment de l'alcool là-dedans ? Parce que je me demande où finit tout l'alcool que le casino achète.", vers: "barman", cheque: "" },
+          { role: "croupier3", quand: "un joueur arrive à ta table avec un verre", dire: "Dis donc… il y a vraiment de l'alcool là-dedans ? Parce que je me demande où finit tout l'alcool que le casino achète.", vers: "barman", cheque: "" },
+          { role: "barman", quand: "un joueur te confronte sur l'absence d'alcool dans l'alcool", dire: "Oui, c'est vrai. J'ai des problèmes d'argent, alors je revends l'alcool que le casino me fournit et je dilue mes cocktails. Ne le dites pas à [BQ], il connaît le patron… mais je n'ai rien pour acheter votre silence.", vers: "banquier", cheque: "" },
+          { role: "banquier", quand: "un joueur t'apprend que [BM] revend l'alcool", dire: "Elle fait ça ? Je vais devoir en parler au patron. Merci.", vers: "", cheque: "Mocktail" }
+          ]
+        },
+        {
+          id: "H",
+          nom: "Commande des joueurs",
+          etapes: [
+          { role: "barman", quand: "tu attrapes un joueur qui passe", dire: "Je manque de personnel ce soir. Tu me servirais trois verres sur un plateau ?", vers: "", cheque: "" },
+          { role: "barman", quand: "on te rapporte le plateau vide", dire: "Tu feras un bon serveur. Merci.", vers: "", cheque: "à table" }
+          ]
+        },
+        {
+          id: "I",
+          nom: "La lettre",
+          etapes: [
+          { role: "securite1", quand: "avant l'ouverture", dire: "Tu vas chercher un ballon doré chez [PL] et tu le caches dans le décor.", vers: "", cheque: "" },
+          { role: "banquier", quand: "un joueur t'apprend que [TR] t'apprécie", dire: "Je voudrais lui écrire… mais je n'ai aucune inspiration. Va me trouver des mots, demande conseil à la grande romantique du casino. Reviens me voir quand tu auras trouvé ce qui me manque.", vers: "pleureuse", cheque: "" },
+          { role: "pleureuse", quand: "un joueur te parle du manque d'inspiration de [BQ]", dire: "J'ai connu de grandes pannes d'inspiration, moi aussi. Ce qui m'a aidée, c'est de souffler dans de l'or. J'y ai caché mes plus belles phrases.", vers: "banquier", cheque: "" },
+          { role: "banquier", quand: "un joueur te rapporte les ballons dorés et la lettre complétée — tu vérifies qu'elle est bien remplie", dire: "Tu peux la donner à ma dulcinée ? Cela pourrait sceller notre amour.", vers: "trafiquant", cheque: "panne d'inspiration" },
+          { role: "trafiquant", quand: "un joueur t'apporte la lettre de [BQ]", dire: "Merci beaucoup. J'ai hâte de le voir.", vers: "", cheque: "regain d'espoir" }
+          ]
+        },
+        {
+          id: "J",
+          nom: "Braquage",
+          etapes: [
+          { role: "mangouste", quand: "tu recrutes un joueur", dire: "Une arme et un masque sont cachés quelque part. Récupère-les, braque la banque, et ramène-moi le code.", vers: "banquier", cheque: "" },
+          { role: "banquier", quand: "un joueur te braque, arme et masque à l'appui", dire: "Ne tirez pas. — tu lui remets le code.", vers: "mangouste", cheque: "" },
+          { role: "mangouste", quand: "un joueur te rapporte le code", dire: "Propre. Tu as l'étoffe.", vers: "", cheque: "le casse" }
+          ]
+        },
+        {
+          id: "K",
+          nom: "Farine",
+          etapes: [
+          { role: "trafiquant", quand: "à tout moment, tu chauffes un joueur", dire: "J'ai de la farine à écouler. Va la livrer : [C1], [C2], [C3] et [BM] sont preneurs. Ils te paieront à la livraison. — tu lui remets les pochetons.", vers: "croupier1", cheque: "" },
+          { role: "croupier1", quand: "un joueur t'apporte un pocheton de la part de [TR]", dire: "Ah, enfin. Discrètement, s'il te plaît.", vers: "", cheque: "livraison croupier 1" },
+          { role: "croupier2", quand: "un joueur t'apporte un pocheton de la part de [TR]", dire: "Pose ça là. On ne s'est jamais parlé.", vers: "", cheque: "livraison croupier 2" },
+          { role: "croupier3", quand: "un joueur t'apporte un pocheton de la part de [TR]", dire: "Juste à temps. Merci.", vers: "", cheque: "livraison croupier 3" },
+          { role: "barman", quand: "un joueur t'apporte un pocheton de la part de [TR]", dire: "Range ça sous le comptoir, vite.", vers: "", cheque: "livraison barman" }
+          ]
+        },
+        {
+          id: "L",
+          nom: "Hack",
+          etapes: [
+          { role: "barman", quand: "tu recrutes un joueur, de préférence un habitué du comptoir", dire: "J'ai un service à te demander. Prends ce chèque — il est faux, et tu le sais. Saisis-le sur ton compte, puis laisse-le traîner près de la banque automatisée. Si quelqu'un le ramasse… ce sera notre petit secret.", vers: "", cheque: "" }
+          ]
+        },
+        {
+          id: "M",
+          nom: "IKEA",
+          etapes: [
+          { role: "mangouste", quand: "uniquement lorsque tu es loin de la banque", dire: "Tu me trouverais pas un coussin pour mon popotin ? Achète-le à la banque et rapporte-le-moi sans te faire voir par [S1].", vers: "", cheque: "" },
+          { role: "securite1", quand: "pendant toute la soirée", dire: "Tu surveilles les allers-retours vers la banque. Un joueur qui transporte un coussin ne doit pas passer sans être vu.", vers: "", cheque: "" },
+          { role: "mangouste", quand: "on te rapporte le coussin sans que [S1] l'ait vu", dire: "Ah… ça, c'est du confort.", vers: "", cheque: "IKEA" }
+          ]
+        },
+        {
+          id: "N",
+          nom: "Assassinat",
+          etapes: [
+          { role: "mangouste", quand: "tu abordes un joueur", dire: "Voilà un numéro. Reviens avec la lettre inscrite au dos de son badge.", vers: "", cheque: "" },
+          { role: "mangouste", quand: "on te rapporte une lettre — tu vérifies qu'elle correspond", dire: "C'est la bonne. Tu travailles bien.", vers: "", cheque: "mauvaise herbe" }
+          ]
+        },
+        {
+          id: "O",
+          nom: "Le sac aux mille affaires",
+          etapes: [
+          { role: "securite1", quand: "avant l'ouverture", dire: "Tu récupères toutes les affaires de [PL] et tu les caches dans la salle.", vers: "", cheque: "" },
+          { role: "pleureuse", quand: "pendant toute la soirée, auprès des joueurs", dire: "J'ai encore perdu quelque chose… je perds tout, ce soir.", vers: "", cheque: "" },
+          { role: "pleureuse", quand: "on te rapporte une de tes affaires", dire: "Oh, merci. Vous ne pouvez pas savoir.", vers: "", cheque: "sac" }
+          ]
+        },
+        {
+          id: "Q",
+          nom: "Fouille et menottes",
+          etapes: [
+          { role: "securite1", quand: "pendant toute la soirée", dire: "Tu surveilles ceux qui semblent cacher quelque chose dans leurs poches. Drogue ou pistolet : tu les menottes et tu les envoies chez [BQ] pour être libérés.", vers: "banquier", cheque: "" },
+          { role: "banquier", quand: "un joueur arrive menotté par [S1]", dire: "Encore vous ? — tu le libères avec ta clé.", vers: "", cheque: "" }
+          ]
+        },
+        {
+          id: "P",
+          nom: "Les objets de la fin",
+          etapes: [
+          { role: "banquier", quand: "on te rapporte un des six objets", dire: "TON OBJET : ANCIENNE MONNAIE — tu paies 1000$ et tu le GARDES. Si on te propose de te le racheter, tu refuses, quel que soit le prix. Les cinq autres, tu les achètes sans enthousiasme : Pierre précieuse 300$ · Tableau 150$ · Totem péruvien 150$ · Chat porte-bonheur 80$ · Collier en or 80$. Ceux-là, tu acceptes de les revendre : tu annonces ton prix et tu envoies le joueur se faire débiter au guichet de [BQ].", vers: "", cheque: "" },
+          { role: "pleureuse", quand: "on te rapporte un des six objets", dire: "TON OBJET : COLLIER EN OR — tu paies 1000$ et tu le GARDES. Si on te propose de te le racheter, tu refuses, quel que soit le prix. Les cinq autres, tu les achètes sans enthousiasme : Tableau 300$ · Chat porte-bonheur 150$ · Pierre précieuse 150$ · Ancienne monnaie 80$ · Totem péruvien 80$. Ceux-là, tu acceptes de les revendre : tu annonces ton prix et tu envoies le joueur se faire débiter au guichet de [BQ].", vers: "", cheque: "" },
+          { role: "securite1", quand: "on te rapporte un des six objets", dire: "TON OBJET : PIERRE PRÉCIEUSE — tu paies 1000$ et tu le GARDES. Si on te propose de te le racheter, tu refuses, quel que soit le prix. Les cinq autres, tu les achètes sans enthousiasme : Chat porte-bonheur 300$ · Ancienne monnaie 150$ · Totem péruvien 150$ · Collier en or 80$ · Tableau 80$. Ceux-là, tu acceptes de les revendre : tu annonces ton prix et tu envoies le joueur se faire débiter au guichet de [BQ].", vers: "", cheque: "" },
+          { role: "mangouste", quand: "on te rapporte un des six objets", dire: "TON OBJET : TABLEAU — tu paies 1000$ et tu le GARDES. Si on te propose de te le racheter, tu refuses, quel que soit le prix. Les cinq autres, tu les achètes sans enthousiasme : Ancienne monnaie 300$ · Collier en or 150$ · Pierre précieuse 150$ · Chat porte-bonheur 80$ · Totem péruvien 80$. Ceux-là, tu acceptes de les revendre : tu annonces ton prix et tu envoies le joueur se faire débiter au guichet de [BQ].", vers: "", cheque: "" },
+          { role: "croupier1", quand: "on te rapporte un des six objets", dire: "TON OBJET : CHAT PORTE-BONHEUR — tu paies 1000$ et tu le GARDES. Si on te propose de te le racheter, tu refuses, quel que soit le prix. Les cinq autres, tu les achètes sans enthousiasme : Totem péruvien 300$ · Ancienne monnaie 150$ · Collier en or 150$ · Pierre précieuse 80$ · Tableau 80$. Ceux-là, tu acceptes de les revendre : tu annonces ton prix et tu envoies le joueur se faire débiter au guichet de [BQ].", vers: "", cheque: "" },
+          { role: "barman", quand: "on te rapporte un des six objets", dire: "TON OBJET : TOTEM PÉRUVIEN — tu paies 1000$ et tu le GARDES. Si on te propose de te le racheter, tu refuses, quel que soit le prix. Les cinq autres, tu les achètes sans enthousiasme : Collier en or 300$ · Chat porte-bonheur 150$ · Tableau 150$ · Ancienne monnaie 80$ · Pierre précieuse 80$. Ceux-là, tu acceptes de les revendre : tu annonces ton prix et tu envoies le joueur se faire débiter au guichet de [BQ].", vers: "", cheque: "" },
+          { role: "banquier", quand: "un joueur vient payer le rachat d'un objet à un acteur", dire: "Tu le débites du montant annoncé. Dans le site : guichet, Transaction libre, le montant, le motif, puis Débiter.", vers: "", cheque: "" }
+          ]
+        }
+      ];
+
+      /*
+       * Les codes courts, ceux qu'on écrit dans les répliques.
+       *
+       * « Va voir [BM] » doit sortir « Va voir MARC » sur la feuille : un
+       * acteur qui lit un code entre crochets en pleine soirée ne sait pas
+       * vers qui envoyer le joueur.
+       */
+      const CODES_COURTS = {
+        C1: "croupier1",
+        C2: "croupier2",
+        C3: "croupier3",
+        BM: "barman",
+        S1: "securite1",
+        S2: "securite2",
+        MA: "mangouste",
+        TR: "trafiquant",
+        BQ: "banquier",
+        FI: "financier",
+        PL: "pleureuse"
+      };
+
       const libelleRoleActeur = (cle) =>
         (ROLES_ACTEURS.find((r) => r.cle === cle) || {}).nom || "";
 
@@ -3354,6 +3559,26 @@
           return "";
         };
 
+        /*
+         * Remplacer les crochets par les prénoms.
+         *
+         * Tolérant sur la façon d'écrire : [C2], [c2], [ C2 ] désignent tous
+         * le croupier 2. Un rôle que personne ne tient garde son nom en
+         * clair plutôt que son code — l'acteur voit alors qu'il manque
+         * quelqu'un, au lieu de lire une abréviation muette.
+         */
+        const poserLesPrenoms = (texte) =>
+          String(texte === undefined || texte === null ? "" : texte).replace(
+            /\[\s*([A-Za-z]{2})\s*\]/g,
+            (brut, code) => {
+              const cle = CODES_COURTS[code.toUpperCase()];
+              if (!cle) return brut;
+              const tenu = roleTenuPar(cle);
+              if (!tenu) return libelleRoleActeur(cle) || brut;
+              return prenomDuRole(tenu).toUpperCase();
+            }
+          );
+
         // Le nom à écrire sur la fiche : la fusion se présente comme un seul
         // personnage, « Banquier & Financier ».
         const libelleTenu = (cle) => {
@@ -3398,10 +3623,11 @@
               const tenuVers = vers ? roleTenuPar(vers) : "";
               sorties.push({
                 discussionId: String(d.id || "?"),
-                discussionNom: String(d.nom || ""),
+                discussionNom: poserLesPrenoms(d.nom),
                 numero: i + 1,
-                quand: String(e.quand || ""),
-                dire: String(e.dire || ""),
+                quand: poserLesPrenoms(e.quand),
+                dire: poserLesPrenoms(e.dire),
+                cheque: poserLesPrenoms(e.cheque),
                 // Trois cas, et le troisième compte autant que les autres :
                 // après une fusion, on peut s'envoyer la balle à soi-même.
                 destination: !vers
@@ -8266,7 +8492,7 @@
                           style={{
                             display: "grid",
                             gridTemplateColumns:
-                              "34px minmax(130px, 1fr) minmax(150px, 1.4fr) minmax(170px, 2fr) minmax(130px, 1fr) 36px",
+                              "34px minmax(120px, 1fr) minmax(140px, 1.3fr) minmax(160px, 1.9fr) minmax(120px, 1fr) minmax(110px, 0.9fr) 36px",
                             gap: "8px",
                             alignItems: "center",
                             marginTop: "10px",
@@ -8335,6 +8561,15 @@
                               </option>
                             ))}
                           </select>
+                          <ChampSaisie
+                            value={e.cheque}
+                            onChange={(ev) =>
+                              majEtape(i, k, { cheque: ev.target.value })
+                            }
+                            placeholder="chèque payé"
+                            aria-label={"Chèque de l'étape " + (d.id || "?") + (k + 1)}
+                            style={styleChamp}
+                          />
                           <button
                             onClick={() =>
                               setDiscussions((prec) =>
@@ -8370,7 +8605,7 @@
                         majDiscussion(i, {
                           etapes: [
                             ...(d.etapes || []),
-                            { role: "", quand: "", dire: "", vers: "" }
+                            { role: "", quand: "", dire: "", vers: "", cheque: "" }
                           ]
                         })
                       }
@@ -8390,25 +8625,69 @@
                   </div>
                 ))}
 
-                <button
-                  onClick={() =>
-                    setDiscussions((prec) => [
-                      ...(prec || []),
-                      { id: lettreLibre(), nom: "", etapes: [] }
-                    ])
-                  }
-                  style={{
-                    padding: "9px 16px",
-                    background: "#455A64",
-                    color: "#fff",
-                    border: "none",
-                    borderRadius: "8px",
-                    fontWeight: "bold",
-                    cursor: "pointer"
-                  }}
-                >
-                  + Ajouter une discussion
-                </button>
+                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                  <button
+                    onClick={() =>
+                      setDiscussions((prec) => [
+                        ...(prec || []),
+                        { id: lettreLibre(), nom: "", etapes: [] }
+                      ])
+                    }
+                    style={{
+                      padding: "9px 16px",
+                      background: "#455A64",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: "8px",
+                      fontWeight: "bold",
+                      cursor: "pointer"
+                    }}
+                  >
+                    + Ajouter une discussion
+                  </button>
+                  <button
+                    onClick={() => {
+                      const prises = {};
+                      (discussions || []).forEach((d) => {
+                        prises[String(d.id || "").toUpperCase()] = true;
+                      });
+                      const ajouts = DISCUSSIONS_SOIREE.filter(
+                        (d) => !prises[String(d.id).toUpperCase()]
+                      );
+                      if (!ajouts.length) {
+                        alert(
+                          "Les " +
+                            DISCUSSIONS_SOIREE.length +
+                            " discussions sont déjà là.\n\n" +
+                            "Pour en réinstaller une, supprimez-la d'abord."
+                        );
+                        return;
+                      }
+                      setDiscussions((prec) => [...(prec || []), ...ajouts]);
+                      alert(
+                        ajouts.length +
+                          " discussion" +
+                          (ajouts.length > 1 ? "s ajoutées" : " ajoutée") +
+                          ", " +
+                          ajouts.reduce((t, d) => t + (d.etapes || []).length, 0) +
+                          " étapes.\n\n" +
+                          "Remplissez les prénoms là-haut, puis imprimez."
+                      );
+                    }}
+                    style={{
+                      padding: "9px 16px",
+                      background: "#6D4C41",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: "8px",
+                      fontWeight: "bold",
+                      cursor: "pointer"
+                    }}
+                  >
+                    🎭 Installer les {DISCUSSIONS_SOIREE.length} discussions de
+                    la soirée
+                  </button>
+                </div>
               </div>
 
               {/* ---------- Contrôle et impression ---------- */}
@@ -8643,6 +8922,28 @@
                             </span>
                             <strong>{texteDestination(e.destination)}</strong>
                           </div>
+                          {/* Le chèque : ce que l'acteur sort de sa poche. En
+                              soirée, c'est la ligne qu'il cherche en premier. */}
+                          {e.cheque ? (
+                            <div
+                              style={{
+                                fontSize: "0.95rem",
+                                marginTop: "4px",
+                                fontFamily: "Arial, sans-serif"
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontSize: "0.72rem",
+                                  letterSpacing: "1px",
+                                  color: "#555"
+                                }}
+                              >
+                                TU PAIES&nbsp;
+                              </span>
+                              <strong>{e.cheque}</strong>
+                            </div>
+                          ) : null}
                         </div>
                       ))}
                     </div>
