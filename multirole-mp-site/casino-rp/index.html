@@ -661,12 +661,31 @@
         return String(d.prenom || "").toUpperCase() + " (" + d.role + ")";
       };
 
-      function ChampSaisie({ value, onChange, multiligne, style, ...reste }) {
+      /*
+       * `onBrouillon` prévient le parent à chaque frappe, sans rien
+       * enregistrer.
+       *
+       * Un champ ne valide qu'en le quittant — c'est ce qui a rendu la
+       * saisie fluide dans l'admin. Mais quand un texte voisin dépend du
+       * chiffre tapé, il reste figé sur l'ancienne valeur tant qu'on n'est
+       * pas sorti : on lit « 5 % » dans la case et « 10 % » dans la phrase
+       * juste en dessous. Le parent peut donc suivre le brouillon pour
+       * afficher ce qui est en train d'être écrit. Il reçoit null quand la
+       * saisie se termine, validée ou annulée.
+       */
+      function ChampSaisie({
+        value,
+        onChange,
+        onBrouillon,
+        multiligne,
+        style,
+        ...reste
+      }) {
         const [brouillon, setBrouillon] = React.useState(null);
         // Échap efface le brouillon puis sort du champ — et sortir du champ,
         // justement, vaut validation. Ce drapeau dit à la validation de
         // laisser passer : sans lui, Échap enregistrerait ce qu'il annule.
-        const annule = React.useRef(false);
+  const annule = React.useRef(false);
         const enCours = brouillon !== null;
         const propre = value === undefined || value === null ? "" : value;
         const affiche = enCours ? brouillon : propre;
@@ -678,6 +697,7 @@
           if (!enCours) return;
           const saisi = brouillon;
           setBrouillon(null);
+          if (onBrouillon) onBrouillon(null);
           // Rien n'a bougé : inutile de réveiller toute la table.
           if (String(saisi) === String(propre)) return;
           onChange({ target: { value: saisi } });
@@ -685,12 +705,16 @@
         const props = {
           ...reste,
           value: affiche,
-          onChange: (e) => setBrouillon(e.target.value),
+          onChange: (e) => {
+            setBrouillon(e.target.value);
+            if (onBrouillon) onBrouillon(e.target.value);
+          },
           onBlur: valider,
           onKeyDown: (e) => {
             if (e.key === "Escape") {
               annule.current = true;
               setBrouillon(null);
+              if (onBrouillon) onBrouillon(null);
               e.currentTarget.blur();
             } else if (e.key === "Enter" && !multiligne) {
               // Entrée valide. Dans un champ à plusieurs lignes elle passe à
@@ -3459,6 +3483,9 @@
         const [serieHack, setSerieHack] = useEtatPartage("serieHack", []);
         const [qteSerieCheque, setQteSerieCheque] = React.useState(10);
         const [imprFinQui, setImprFinQui] = React.useState("");
+        // Les pourcentages de dés en cours de frappe, pour que la phrase
+        // sous le champ suive ce qu'on tape et non ce qui est enregistré.
+        const [pctDeBrouillon, setPctDeBrouillon] = React.useState({});
         // Le guichet libre : un montant, un motif, et à qui ça va.
         const [montantTransac, setMontantTransac] = React.useState("");
         const [motifTransac, setMotifTransac] = React.useState("");
@@ -9887,6 +9914,12 @@
                                 );
                                 setDesConfig(nD);
                               }}
+                              onBrouillon={(v) =>
+                                setPctDeBrouillon((prec) => ({
+                                  ...prec,
+                                  [`${dIndex}-${fIndex}`]: v
+                                }))
+                              }
                               style={{
                                 width: "50px",
                                 padding: "4px",
@@ -9904,7 +9937,15 @@
                               type="text"
                               placeholder={texteFace({
                                 type: face.type,
-                                pct: face.pct
+                                // Ce qu'on est en train de taper fait foi :
+                                // la phrase doit décrire le champ tel qu'on
+                                // le voit, pas tel qu'il était.
+                                pct: (() => {
+                                  const b = pctDeBrouillon[`${dIndex}-${fIndex}`];
+                                  return b === undefined || b === null || b === ""
+                                    ? face.pct
+                                    : Number(b);
+                                })()
                               })}
                               value={face.note || ""}
                               onChange={(e) => {
