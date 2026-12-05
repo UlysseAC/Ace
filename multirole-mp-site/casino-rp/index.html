@@ -6800,6 +6800,21 @@
           // encaisser le même papier, et une photo valait autant de fois
           // qu'il y a de joueurs.
           const quoi = codeValide.type === "Carte" ? "Cette carte" : "Ce chèque";
+          /*
+           * Un chèque piégé déjà encaissé ne nomme personne.
+           *
+           * Le message ordinaire dit qui a encaissé et quand : pour un
+           * piège, ce serait désigner la victime précédente, et tout le
+           * monde saurait aussitôt qui s'est fait avoir. On renvoie donc le
+           * porteur au banquier, qui retirera le papier de la circulation.
+           */
+          if (codeValide.type === "Hack" && codeValide.statut === "Encaissé") {
+            alert(
+              "Ce chèque a déjà été encaissé.\n\n" +
+                "Prière de l'amener au banquier."
+            );
+            return;
+          }
           if (codeValide.statut === "Encaissé") {
             alert(
               `${quoi} a déjà été ` +
