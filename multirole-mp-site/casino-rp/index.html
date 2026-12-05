@@ -7456,6 +7456,38 @@
             }
           });
 
+          /*
+           * La Fontaine de Jouvence au guichet.
+           *
+           * Elle majorait les missions tapées à la borne, pas celles
+           * déposées au comptoir : le même chèque rapportait moins selon
+           * l'endroit où on le présentait, et le joueur n'avait aucun moyen
+           * de comprendre pourquoi.
+           *
+           * Comme à la borne, elle majore UNE mission puis se consomme. Le
+           * panier pouvant en contenir plusieurs, elle prend la plus grosse
+           * — c'est ce que le joueur ferait de lui-même s'il les présentait
+           * une par une.
+           */
+          const aLaFontaine =
+            !!jB.fontaineActive &&
+            (jB.deck || []).some((c) => c.id === "fontaine_jouvence");
+          const plusGrosseMission = selectionBanquier
+            .filter((x) => x.type === "mission")
+            .reduce((haut, x) => Math.max(haut, nombreSur(x.montant, 0)), 0);
+          const bonusFontaine =
+            aLaFontaine && plusGrosseMission > 0
+              ? Math.round(
+                  (plusGrosseMission *
+                    Math.max(0, nombreSur(configGlobale.bonusFontainePct, 20))) /
+                    100
+                )
+              : 0;
+          if (bonusFontaine > 0) {
+            gainsTotal += bonusFontaine;
+            details.push(`Fontaine de Jouvence +${bonusFontaine}$`);
+          }
+
           if (jB.solde + gainsTotal < coutTotal) {
             alert("Solde insuffisant pour régler l'ensemble du panier !");
             return;
@@ -7475,6 +7507,11 @@
                   missionsFaites: [...j.missionsFaites, ...missionsN],
                   produitsAchetes: [...j.produitsAchetes, ...produitsN],
                   penalitesSubies: [...j.penalitesSubies, ...penalitesN],
+                  // La carte quitte le deck au moment où elle sert.
+                  deck: bonusFontaine
+                    ? (j.deck || []).filter((c) => c.id !== "fontaine_jouvence")
+                    : j.deck,
+                  fontaineActive: bonusFontaine ? false : j.fontaineActive,
                   historique: [
                     `Guichet : ${details.join(", ")}`,
                     ...j.historique
