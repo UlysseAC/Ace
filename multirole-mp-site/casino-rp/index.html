@@ -16785,6 +16785,7 @@
 
           return (
             <div
+              className="ecran-croupier"
               style={{ padding: "30px", maxWidth: "600px", margin: "0 auto" }}
             >
                 <div
@@ -16883,7 +16884,11 @@
                   </div>
                 </div>
               )}
+              {/* Deux colonnes sur une tablette couchée, une seule en
+                  dessous : la table tient alors d'un coup d'œil, sans
+                  défilement, ce qui compte quand on sert un joueur debout. */}
               <div
+                className="table-croupier"
                 style={{
                   background: "#222",
                   padding: "20px",
@@ -16893,6 +16898,7 @@
                   gap: "15px"
                 }}
               >
+               <div className="col-croupier">
                 <select
                   value={idServiAuCroupier}
                   onChange={(e) => setJoueurCroupierId(e.target.value)}
@@ -17097,6 +17103,8 @@
                   }}
                 />
 
+               </div>
+               <div className="col-croupier">
                 {/* Le clavier de la table. Les croupiers n'ont pas de clavier
                     physique devant eux : tout se tape ici, les quatre
                     opérations comprises. */}
@@ -17230,6 +17238,7 @@
                     RETOUR DES JETONS
                   </button>
                 </div>
+               </div>
               </div>
               {rendreModalAdmin()}
               <button

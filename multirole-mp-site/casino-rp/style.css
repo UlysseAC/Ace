@@ -191,3 +191,50 @@ body {
 .bouton-plein-ecran:focus {
   opacity: 1;
 }
+
+/* La table du croupier, sur une tablette couchée.
+
+   Une seule colonne de 600 px au milieu d'un écran de 1080 gaspillait la
+   moitié de la largeur et débordait de trois cents pixels en hauteur : le
+   croupier devait faire défiler pour atteindre « achat » et « retour »,
+   debout, un joueur devant lui. À partir de 860 px de large, les deux
+   colonnes se mettent côte à côte et tout tient d'un coup d'œil. */
+.col-croupier {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-width: 0;
+}
+
+@media (min-width: 860px) {
+  .ecran-croupier {
+    max-width: 1040px !important;
+  }
+
+  .table-croupier {
+    flex-direction: row !important;
+    align-items: flex-start;
+    gap: 20px !important;
+  }
+
+  .col-croupier {
+    flex: 1;
+  }
+}
+
+/* Et sur un écran large mais bas — c'est exactement une tablette couchée —
+   on resserre ce qui peut l'être, pour ne pas reprendre en hauteur ce qu'on
+   vient de gagner en largeur. */
+@media (min-width: 860px) and (max-height: 860px) {
+  .ecran-croupier {
+    padding: 14px 20px !important;
+  }
+
+  .table-croupier {
+    padding: 14px !important;
+  }
+
+  .col-croupier {
+    gap: 10px;
+  }
+}
