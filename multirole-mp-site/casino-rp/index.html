@@ -3467,6 +3467,7 @@
         // posé, ce qu'il a ramené.
         const [poseTable, setPoseTable] = React.useState("");
         const [rameneTable, setRameneTable] = React.useState("");
+        const [achatJetons, setAchatJetons] = React.useState("");
 
         /*
          * Le casting du soir, et les discussions.
@@ -7444,7 +7445,14 @@
           const jB = joueurs.find(
             (j) => String(j.id) === String(idServiAuGuichet)
           );
-          const pose = Math.max(0, Math.round(nombreSur(poseTable, 0)));
+          // Ce qu'il a acheté ici fait foi tant que le banquier n'a rien
+          // saisi : c'est le chiffre du site, et le croupier est censé avoir
+          // noté le même.
+          const enJeu = Math.max(0, Math.round(nombreSur((jB || {}).jetonsEnJeu, 0)));
+          const saisiPose = String(poseTable).trim() !== "";
+          const pose = saisiPose
+            ? Math.max(0, Math.round(nombreSur(poseTable, 0)))
+            : enJeu;
           const ramene = Math.max(0, Math.round(nombreSur(rameneTable, 0)));
           const resultat = ramene - pose;
           const aLeVeinard =
@@ -7460,33 +7468,102 @@
             bonus = Math.round(
               (resultat * nombreSur(configGlobale.bonusVeinardGain, 0)) / 100
             );
-          return { jB, pose, ramene, resultat, aLeVeinard, bonus, delta: resultat + bonus };
+          /*
+           * Le joueur a payé ses jetons en s'asseyant : la mise est déjà
+           * partie de son compte. On ne lui reprend donc rien — on lui rend
+           * ce qu'il ramène, majoré du Veinard. Sur le tour entier, il aura
+           * bien perdu ou gagné la différence.
+           */
+          return {
+            jB,
+            enJeu,
+            pose,
+            ramene,
+            resultat,
+            aLeVeinard,
+            bonus,
+            credite: ramene + bonus
+          };
         };
 
-        const reglerTablePapier = () => {
-          const { jB, pose, ramene, resultat, bonus, delta } = resultatTable();
+        // L'achat des jetons, au comptoir plutôt qu'à la table.
+        const acheterJetonsGuichet = () => {
+          const jB = joueurs.find(
+            (j) => String(j.id) === String(idServiAuGuichet)
+          );
           if (!jB) {
             alert("Aucun joueur au guichet : la partie n'a aucun compte.");
             return;
           }
-          if (pose <= 0 && ramene <= 0) {
-            alert("Saisissez ce que le joueur avait posé et ce qu'il a ramené.");
+          const montant = Math.max(0, Math.round(nombreSur(achatJetons, 0)));
+          if (montant <= 0) {
+            alert("Saisissez un montant supérieur à zéro.");
             return;
           }
-          if (delta < 0 && nombreSur(jB.solde, 0) < -delta) {
+          if (nombreSur(jB.solde, 0) < montant) {
+            alert(`Solde insuffisant : ${jB.nom} a ${nombreSur(jB.solde, 0)}$.`);
+            return;
+          }
+          if (
+            !window.confirm(
+              `${jB.nom} achète ${montant}$ de jetons ?\n\n` +
+                "Son compte est débité maintenant ; le retour se règle à son " +
+                "retour de table."
+            )
+          )
+            return;
+          setJoueurs((prev) =>
+            prev.map((j) =>
+              String(j.id) === String(jB.id)
+                ? {
+                    ...j,
+                    solde: Math.max(0, nombreSur(j.solde, 0) - montant),
+                    totalJeux: nombreSur(j.totalJeux, 0) - montant,
+                    jetonsEnJeu: nombreSur(j.jetonsEnJeu, 0) + montant,
+                    historique: [
+                      `Guichet : achat de ${montant}$ de jetons`,
+                      ...j.historique
+                    ]
+                  }
+                : j
+            )
+          );
+          setAchatJetons("");
+        };
+
+        const reglerTablePapier = () => {
+          const { jB, enJeu, pose, ramene, resultat, bonus, credite } =
+            resultatTable();
+          if (!jB) {
+            alert("Aucun joueur au guichet : la partie n'a aucun compte.");
+            return;
+          }
+          if (pose <= 0) {
             alert(
-              `Solde insuffisant : ${jB.nom} a ${nombreSur(jB.solde, 0)}$ et ` +
-                `cette table lui coûte ${-delta}$.`
+              "Ce joueur n'a pas de jetons en jeu.\n\n" +
+                "Vendez-lui d'abord ses jetons, ou saisissez à la main ce que " +
+                "le croupier a noté."
             );
             return;
+          }
+          // Les deux chiffres doivent concorder : si le croupier a noté
+          // autre chose que ce qui a été vendu ici, quelqu'un s'est trompé,
+          // et mieux vaut le voir avant de créditer.
+          if (enJeu > 0 && pose !== enJeu) {
+            if (
+              !window.confirm(
+                `Le croupier a noté ${pose}$ posés, mais ${jB.nom} a acheté ` +
+                  `${enJeu}$ de jetons ici.\n\nContinuer avec ${pose}$ ?`
+              )
+            )
+              return;
           }
           if (
             !window.confirm(
               `Table : posé ${pose}$, ramené ${ramene}$.\n\n` +
                 `Résultat ${resultat >= 0 ? "+" : "−"}${Math.abs(resultat)}$` +
                 (bonus ? `, Veinard +${bonus}$` : "") +
-                `.\n\n${jB.nom} est ${delta >= 0 ? "crédité" : "débité"} de ` +
-                `${Math.abs(delta)}$.`
+                `.\n\n${jB.nom} est crédité de ${credite}$.`
             )
           )
             return;
@@ -7494,15 +7571,16 @@
           const veinardAJoue = bonus > 0;
           const ligne =
             `Table (papier) : posé ${pose}$, ramené ${ramene}$ → ` +
-            `${delta >= 0 ? "+" : "−"}${Math.abs(delta)}$` +
+            `+${credite}$ au retour` +
             (bonus ? ` dont ${bonus}$ de Veinard` : "");
           setJoueurs((prev) =>
             prev.map((j) =>
               String(j.id) === String(jB.id)
                 ? {
                     ...j,
-                    solde: Math.max(0, nombreSur(j.solde, 0) + delta),
-                    totalJeux: nombreSur(j.totalJeux, 0) + delta,
+                    solde: Math.max(0, nombreSur(j.solde, 0) + credite),
+                    totalJeux: nombreSur(j.totalJeux, 0) + credite,
+                    jetonsEnJeu: 0,
                     veinardActif: veinardAJoue ? false : j.veinardActif,
                     deck: veinardAJoue
                       ? (j.deck || []).filter((c) => c.id !== "veinard")
@@ -17901,6 +17979,73 @@
                       >
                         🎲 Table payée en papier
                       </div>
+
+                      {/* 1. Il s'assoit : il achète ses jetons ici. */}
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: "10px",
+                          flexWrap: "wrap",
+                          alignItems: "flex-end",
+                          marginBottom: "14px",
+                          paddingBottom: "14px",
+                          borderBottom: "1px solid #333"
+                        }}
+                      >
+                        <div style={{ flex: 1, minWidth: "130px" }}>
+                          <label style={{ fontSize: "0.78rem", color: "#aaa" }}>
+                            Achat de jetons
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={achatJetons}
+                            onChange={(ev) => setAchatJetons(ev.target.value)}
+                            placeholder="0"
+                            aria-label="Achat de jetons au guichet"
+                            style={{
+                              width: "100%",
+                              padding: "10px",
+                              background: "#333",
+                              color: "#fff",
+                              border: "1px solid #555",
+                              borderRadius: "6px",
+                              fontSize: "1.1rem",
+                              boxSizing: "border-box"
+                            }}
+                          />
+                        </div>
+                        <button
+                          onClick={acheterJetonsGuichet}
+                          style={{
+                            flex: 1,
+                            minWidth: "160px",
+                            padding: "12px",
+                            background: "#455A64",
+                            color: "#fff",
+                            border: "none",
+                            borderRadius: "6px",
+                            fontWeight: "bold",
+                            cursor: "pointer"
+                          }}
+                        >
+                          🪙 Vendre les jetons
+                        </button>
+                        <div
+                          style={{
+                            flex: 2,
+                            minWidth: "160px",
+                            fontSize: "0.8rem",
+                            color: r.enJeu > 0 ? "#FFD54F" : "#777"
+                          }}
+                        >
+                          {r.enJeu > 0
+                            ? `${r.enJeu} $ de jetons en jeu — il est à une table.`
+                            : "Avant de s'asseoir. Son compte est débité tout de suite."}
+                        </div>
+                      </div>
+
+                      {/* 2. Il revient : les deux chiffres du croupier. */}
                       <div
                         style={{
                           display: "flex",
@@ -17918,7 +18063,7 @@
                             min="0"
                             value={poseTable}
                             onChange={(ev) => setPoseTable(ev.target.value)}
-                            placeholder="0"
+                            placeholder={r.enJeu ? String(r.enJeu) : "0"}
                             aria-label="Montant posé à la table"
                             style={{
                               width: "100%",
@@ -18005,18 +18150,19 @@
                             ) : (
                               ""
                             )}{" "}
-                            → le compte est{" "}
-                            <strong
-                              style={{
-                                color: r.delta >= 0 ? "#4CAF50" : "#EF5350"
-                              }}
-                            >
-                              {r.delta >= 0 ? "crédité" : "débité"} de{" "}
-                              {Math.abs(r.delta)} $
+                            → on lui rend{" "}
+                            <strong style={{ color: "#4CAF50" }}>
+                              {r.credite} $
                             </strong>
+                            {r.enJeu > 0 && r.pose !== r.enJeu ? (
+                              <strong style={{ color: "#FFC107" }}>
+                                {" "}
+                                · ⚠️ il avait acheté {r.enJeu} $ ici
+                              </strong>
+                            ) : null}
                           </>
                         ) : (
-                          "Les deux chiffres notés par le croupier. Le compte n'a pas été débité à la table : c'est le résultat net qui passe ici."
+                          "Les deux chiffres notés par le croupier. La mise est déjà partie à l'achat des jetons : c'est le retour qu'on lui rend."
                         )}
                       </div>
                     </div>
