@@ -912,12 +912,13 @@
           id: "delit_initie",
           nom: "Délit d'initié",
           definition:
-            "Usage unique : vous dit lesquels des projets d'investissement risqués du bloc en cours aboutiront, et lesquels échoueront. Il ne se trompe jamais.",
+            "Usage unique : votre informateur vous dit où est l'argent. Pour chaque projet d'investissement du bloc en cours, la meilleure place encore libre et ce qu'elle rapporte — les plus généreux d'abord.",
           modeEmploi:
-            "Activez-la depuis votre deck. Elle vous donne le sort de chaque projet RISQUÉ du bloc où vous êtes : celui qui aboutira, celui qui échouera. Les projets garantis n'y figurent pas — leur succès est déjà écrit sur l'écran de la salle.\n\n" +
-            "Votre informateur ne se trompe jamais : le sort de ces projets est scellé dès le début du bloc, et la carte ne fait que le lire.\n\n" +
+            "Activez-la depuis votre deck. Pour chaque projet du bloc où vous êtes, elle vous donne la meilleure place encore libre : ce qu'elle coûte, le pourcentage qu'elle rapporte, et le bénéfice en clair si le projet aboutit. Les projets les plus généreux viennent en premier.\n\n" +
+            "Ailleurs, ces chiffres se méritent : la vitrine du bookmaker ne montre les places que du projet qu'il présente, un à la fois, et sous les yeux de tout le monde. Vous, vous voyez le bloc entier d'un coup.\n\n" +
+            "Chaque ligne dit aussi la nature du projet — sûre, ou risquée avec sa chance de réussite. L'informateur montre l'argent ; il ne vous dit pas si le coup passera.\n\n" +
             "Le tuyau reste affiché sur cette borne jusqu'à la fin du bloc : vous pouvez le relire autant que vous voulez d'ici là. Personne d'autre ne le voit — la salle apprend seulement qu'une enveloppe a changé de mains.\n\n" +
-            "Filez prendre votre place chez le bookmaker pendant qu'il en reste : le tuyau ne vaut rien si le projet se remplit sans vous. Et si le bloc n'a aucun projet risqué, la carte ne se consomme pas.",
+            "Filez prendre votre place chez le bookmaker : la meilleure part au premier arrivé, et le tuyau ne vaut rien si quelqu'un vous la prend. Si le bloc n'a plus aucune place libre, la carte ne se consomme pas.",
           delaiAvantUsage: true,
           phraseAnim: "Une enveloppe change de mains..."
         },
@@ -1985,6 +1986,10 @@
       };
 
       const libelleRang = (rang) => `${rang + 1}${rang === 0 ? "er" : "e"}`;
+
+      // « 1er investisseur », mais « 1re place » : le mot change de genre.
+      const libelleRangPlace = (rang) =>
+        `${rang + 1}${rang === 0 ? "re" : "e"} place`;
 
       const trameCourse = (numero, chevaux, cfg, herbes) => {
         const n = chevaux.length || 1;
@@ -4773,24 +4778,62 @@
         };
 
         /*
-         * Le délit d'initié renseigne sur les projets d'investissement du
-         * bloc en cours — ceux dont l'issue est incertaine, les « risqués ».
-         * Il dit lesquels aboutiront et lesquels non, et il ne se trompe
-         * jamais : le sort de chaque projet ne dépend que du projet et de son
-         * bloc, et il est déjà scellé quand la carte se joue.
+         * Le délit d'initié dit où est l'argent.
          *
-         * Les projets garantis n'y figurent pas : leur succès est écrit sur
-         * l'écran de la salle, un initié n'apprend rien à personne en le
-         * répétant.
+         * Pour chaque projet du bloc en cours, la meilleure place encore
+         * libre : ce qu'elle coûte, le pourcentage qu'elle rapporte, et le
+         * bénéfice en clair si le projet aboutit. Les plus généreux d'abord.
+         *
+         * Ce n'est écrit nulle part ailleurs. La vitrine du bookmaker ne
+         * montre les places que du projet qu'il présente, un à la fois : pour
+         * comparer, il faut le faire défiler sous les yeux de tout le monde.
+         * L'initié voit le bloc entier d'un coup, et surtout avant les
+         * autres — la meilleure place part à qui arrive le premier.
+         *
+         * Le classement se fait sur le bénéfice brut, et chaque ligne dit la
+         * nature du projet, sûre ou risquée. L'informateur montre l'argent,
+         * il ne décide pas à la place du joueur.
          */
-        const projetsRisquesDuBloc = () =>
-          (projetsDuBloc || []).filter(projetRisque);
+        const beneficeDe = (place) =>
+          Math.round(
+            (nombreSur((place || {}).mise, 0) *
+              nombreSur((place || {}).gain, 0)) /
+              100
+          );
 
         const tuyauDuBloc = () =>
-          projetsRisquesDuBloc().map((pr) => ({
-            titre: pr.titre,
-            reussira: projetReussira(pr, blocInvest)
-          }));
+          (projetsDuBloc || [])
+            .map((pr) => {
+              const inst = instanceProjet(pr.id);
+              // Un projet déjà soldé ne se vend plus.
+              if (inst && inst.statut && inst.statut !== "ouvert") return null;
+              const pris = rangsPris(inst);
+              const libres = placesProjet(pr).filter((pl) => !pris[pl.rang]);
+              // Un projet complet non plus : il n'y a plus rien à y prendre.
+              if (!libres.length) return null;
+              // La meilleure place libre : le plus gros bénéfice, et à
+              // bénéfice égal la moins chère — même gain, moins de risque.
+              const meilleure = libres.reduce((haut, pl) => {
+                const b = beneficeDe(pl);
+                const bh = beneficeDe(haut);
+                if (b > bh) return pl;
+                if (b === bh && nombreSur(pl.mise, 0) < nombreSur(haut.mise, 0))
+                  return pl;
+                return haut;
+              });
+              return {
+                titre: pr.titre,
+                rang: meilleure.rang,
+                mise: Math.max(0, Math.round(nombreSur(meilleure.mise, 0))),
+                pct: Math.round(nombreSur(meilleure.gain, 0)),
+                benefice: beneficeDe(meilleure),
+                risque: projetRisque(pr),
+                probabilite: Math.round(nombreSur(pr.probabilite, 100)),
+                libres: libres.length
+              };
+            })
+            .filter(Boolean)
+            .sort((a, b) => b.benefice - a.benefice);
         // Les chiffres d'une carte, tels qu'ils sont réglés à l'instant. Ils
         // ne sont pas écrits dans les textes : l'organisateur peut changer un
         // pourcentage en pleine soirée, et la carte doit dire vrai.
@@ -13237,20 +13280,51 @@
                               🔎 Délit d'initié — pour vous seul · bloc{" "}
                               {joueurActuel.tuyau.bloc}
                             </div>
-                            {joueurActuel.tuyau.lignes.map((l, k) => (
-                              <div
-                                key={k}
-                                style={{
-                                  fontWeight: "bold",
-                                  fontSize: "1.05rem",
-                                  marginTop: "4px",
-                                  color: l.reussira ? COULEUR_GAIN : COULEUR_PERTE
-                                }}
-                              >
-                                {l.reussira ? "✅" : "❌"} {l.titre} —{" "}
-                                {l.reussira ? "aboutira" : "échouera"}
-                              </div>
-                            ))}
+                            {joueurActuel.tuyau.lignes.map((l, k) =>
+                              // Un tuyau pris avant que la carte ne change de
+                              // métier ne porte que le sort du projet : on le
+                              // laisse se lire tel qu'il a été donné.
+                              l.benefice === undefined ? (
+                                <div
+                                  key={k}
+                                  style={{
+                                    fontWeight: "bold",
+                                    fontSize: "1.05rem",
+                                    marginTop: "4px",
+                                    color: l.reussira
+                                      ? COULEUR_GAIN
+                                      : COULEUR_PERTE
+                                  }}
+                                >
+                                  {l.reussira ? "✅" : "❌"} {l.titre} —{" "}
+                                  {l.reussira ? "aboutira" : "échouera"}
+                                </div>
+                              ) : (
+                                <div key={k} style={{ marginTop: "7px" }}>
+                                  <div
+                                    style={{
+                                      fontWeight: "bold",
+                                      fontSize: "1.05rem",
+                                      color: COULEUR_GAIN
+                                    }}
+                                  >
+                                    💰 +{l.benefice}$ — {l.titre}
+                                  </div>
+                                  <div
+                                    style={{
+                                      color: "#D7CCC8",
+                                      fontSize: "0.85rem"
+                                    }}
+                                  >
+                                    {libelleRangPlace(l.rang)} · {l.mise}$ misés
+                                    · +{l.pct} %{" "}
+                                    {l.risque
+                                      ? `· risquée, ${l.probabilite} % de réussite`
+                                      : "· sûre"}
+                                  </div>
+                                </div>
+                              )
+                            )}
                             <div
                               style={{
                                 color: "#aaa",
@@ -13447,10 +13521,10 @@
                                   const lignes = tuyauDuBloc();
                                   if (!lignes.length) {
                                     alert(
-                                      "Aucun projet risqué dans ce bloc : votre " +
-                                        "informateur n'a rien à vous apprendre.\n\n" +
+                                      "Aucune place libre dans ce bloc : votre " +
+                                        "informateur n'a rien à vous vendre.\n\n" +
                                         "Gardez votre carte : elle ne se consomme " +
-                                        "pas, et le prochain bloc en aura peut-être."
+                                        "pas, et le prochain bloc aura ses places."
                                     );
                                     return;
                                   }
@@ -13473,22 +13547,21 @@
                                     c.phraseAnim,
                                     prev[0]
                                   ]);
-                                  const gagnants = lignes.filter((l) => l.reussira);
                                   alert(
-                                    `Bloc ${blocInvest} — projets risqués :\n\n` +
+                                    `Bloc ${blocInvest} — où est l'argent :\n\n` +
                                       lignes
                                         .map(
                                           (l) =>
-                                            `${l.reussira ? "✅" : "❌"} ${l.titre} — ` +
-                                            `${l.reussira ? "aboutira" : "échouera"}`
+                                            `💰 +${l.benefice}$ — ${l.titre}\n` +
+                                            `     ${libelleRangPlace(l.rang)}, ` +
+                                            `${l.mise}$ misés, +${l.pct} %` +
+                                            (l.risque
+                                              ? `, risquée (${l.probabilite} % de réussite)`
+                                              : ", sûre")
                                         )
-                                        .join("\n") +
-                                      "\n\n" +
-                                      (gagnants.length
-                                        ? "Allez voir le bookmaker pendant que les " +
-                                          "places sont libres."
-                                        : "Aucun ne tiendra : gardez votre argent " +
-                                          "pour les projets garantis.")
+                                        .join("\n\n") +
+                                      "\n\nLa meilleure place part au premier " +
+                                      "arrivé : filez chez le bookmaker."
                                   );
                                   setSousMenuBanque("accueil");
                                 }}
