@@ -662,6 +662,46 @@
       };
 
       /*
+       * Un solde qui monte — ou qui descend — sous les yeux du joueur.
+       *
+       * Le banquier valide, et le chiffre de la vitrine court de l'ancien
+       * montant au nouveau en une seconde. Le joueur voit son compte bouger
+       * au lieu de devoir croire un nombre qui a changé sans rien dire.
+       *
+       * C'est `quand` qui relance l'animation, pas les montants : deux
+       * opérations de suite peuvent très bien donner les mêmes chiffres, et
+       * la seconde doit s'animer comme la première.
+       */
+      function SoldeQuiMonte({ avant, apres, quand, duree, style }) {
+        const [valeur, setValeur] = React.useState(() => Number(apres) || 0);
+        React.useEffect(() => {
+          const depart = Number(avant);
+          const arrivee = Number(apres) || 0;
+          const course = Math.max(1, Number(duree) || 1000);
+          if (!isFinite(depart) || depart === arrivee) {
+            setValeur(arrivee);
+            return undefined;
+          }
+          let image = null;
+          const horloge = () =>
+            window.performance ? window.performance.now() : Date.now();
+          const debut = horloge();
+          const pas = () => {
+            const t = Math.min(1, (horloge() - debut) / course);
+            // Départ franc puis ralenti : le chiffre a l'air de se poser.
+            const adouci = 1 - Math.pow(1 - t, 3);
+            setValeur(Math.round(depart + (arrivee - depart) * adouci));
+            if (t < 1) image = window.requestAnimationFrame(pas);
+          };
+          image = window.requestAnimationFrame(pas);
+          return () => {
+            if (image !== null) window.cancelAnimationFrame(image);
+          };
+        }, [avant, apres, quand, duree]);
+        return <span style={style}>{valeur}</span>;
+      }
+
+      /*
        * `onBrouillon` prévient le parent à chaque frappe, sans rien
        * enregistrer.
        *
@@ -3412,6 +3452,22 @@
         const [joueurBanquierId, setJoueurBanquierId] = React.useState("");
         const [rechercheBanquier, setRechercheBanquier] = React.useState("");
         const [selectionBanquier, setSelectionBanquier] = React.useState([]);
+        // Le formulaire de création d'article : local à l'appareil du
+        // banquier, il n'a aucune raison de voyager jusqu'à la base.
+        const [articleNom, setArticleNom] = React.useState("");
+        const [articlePrix, setArticlePrix] = React.useState("");
+        /*
+         * La vitrine, vue du guichet.
+         *
+         * L'écran retourné vers la salle appartenait au bookmaker. Quand un
+         * seul acteur tient les deux postes, il n'a pas deux écrans : la
+         * vitrine suit donc celui des deux qui présente quelque chose.
+         *
+         * L'interrupteur est local et fermé par défaut, pour la soirée où
+         * les deux postes sont tenus par deux personnes : le banquier ne
+         * prend pas l'écran du bookmaker sans l'avoir demandé.
+         */
+        const [vitrineGuichet, setVitrineGuichet] = React.useState(false);
 
         // États Affichage Public & Animation Globale
         const [animationActive, setAnimationActive] = React.useState(false);
@@ -3467,6 +3523,7 @@
         const [fondCheque, setFondCheque] = useEtatPartage("fondCheque", null);
         const [glisseChamp, setGlisseChamp] = React.useState(null);
         const [qteImpr, setQteImpr] = React.useState(5);
+        const [qteTable, setQteTable] = React.useState(20);
         const [chequesImprimerie, setChequesImprimerie] = React.useState([]);
 
         /*
@@ -6646,6 +6703,29 @@
           );
         };
 
+        /*
+         * Les chèques de la table de jeu.
+         *
+         * Du papier vierge, et c'est tout l'intérêt. Le croupier inscrit le
+         * joueur, ce qu'il a posé en s'asseyant et ce qu'il remporte ; le
+         * joueur porte le papier au guichet, le banquier recopie les deux
+         * chiffres dans « Régler une table payée en papier », crédite, et
+         * jette le chèque.
+         *
+         * Donc pas de code à vérifier et rien à enregistrer : ces chèques ne
+         * passent jamais par la borne. Un même modèle sert toute la soirée,
+         * on en imprime une pile et on la pose à la table.
+         */
+        const imprimerChequesTable = () => {
+          const combien = Math.max(1, Math.round(nombreSur(qteTable, 20)));
+          setChequesImprimerie(
+            Array.from({ length: combien }, (ignore, i) => ({
+              genre: "table",
+              rang: i
+            }))
+          );
+        };
+
         // ================= LOGIQUE SCANNER & DEFAUSSE =================
         // `parCode` distingue un code tapé d'un bouton cliqué. Masquer les
         // boutons de distribution ne doit pas condamner les codes : c'est
@@ -7385,6 +7465,126 @@
         };
 
         /*
+         * La dernière opération présentée, pour l'animer.
+         *
+         * Dans une référence et non dans un état : elle ne doit pas, à elle
+         * seule, provoquer un rendu, et l'effet ci-dessous a besoin de la
+         * lire à l'instant où il part.
+         */
+        const varVitrine = React.useRef(null);
+
+        // Rendre la vitrine au bookmaker en la refermant : sinon elle reste
+        // figée sur le dernier joueur servi.
+        const basculerVitrineGuichet = () => {
+          if (vitrineGuichet) {
+            varVitrine.current = null;
+            setVitrineGuichet(false);
+            setVitrine({ mode: "accueil" });
+          } else {
+            setVitrineGuichet(true);
+          }
+        };
+
+        /*
+         * Montrer au joueur son compte qui bouge.
+         *
+         * L'avant et l'après voyagent avec l'opération : la vitrine est un
+         * autre appareil, et elle ne peut pas deviner d'où le solde vient.
+         */
+        const presenterVariation = (joueurId, avant, apres) => {
+          if (!vitrineGuichet) return;
+          varVitrine.current = {
+            avant: Math.round(nombreSur(avant, 0)),
+            apres: Math.round(nombreSur(apres, 0)),
+            quand: Date.now()
+          };
+          setVitrine({
+            mode: "guichet",
+            joueurId: joueurId,
+            articles: [],
+            variation: varVitrine.current
+          });
+        };
+
+        /*
+         * La vitrine suit ce que le banquier coche.
+         *
+         * Un clic, une écriture vers la base : c'est l'ordre de grandeur des
+         * boutons du bookmaker, sans commune mesure avec une frappe au
+         * clavier.
+         *
+         * Le panier vide ne remet pas la vitrine à zéro pour autant : c'est
+         * l'état qui suit une validation, et c'est précisément là que
+         * l'animation du solde doit se voir.
+         */
+        React.useEffect(() => {
+          if (!vitrineGuichet) return;
+          if (selectionBanquier.length) varVitrine.current = null;
+          setVitrine({
+            mode: "guichet",
+            joueurId: idServiAuGuichet,
+            articles: selectionBanquier.map((x) => ({
+              nom: x.nom,
+              montant: nombreSur(x.montant, 0),
+              type: x.type
+            })),
+            variation: selectionBanquier.length ? null : varVitrine.current
+          });
+        }, [vitrineGuichet, idServiAuGuichet, selectionBanquier]);
+
+        /*
+         * Créer un article au comptoir.
+         *
+         * La boutique se remplit d'habitude dans l'admin, avant la soirée.
+         * Mais un acteur arrive avec quelque chose à vendre qui n'était pas
+         * prévu, et le banquier n'a pas à sortir du guichet pour l'ajouter :
+         * un nom, un prix, et l'article prend sa place dans la liste du
+         * panier comme les autres produits.
+         *
+         * Il est ajouté à la table des produits : il survit donc au
+         * rechargement, se retrouve dans l'admin, et se vend autant de fois
+         * qu'on veut. Pour une vente unique, le guichet libre juste en
+         * dessous reste plus court.
+         */
+        const creerArticleGuichet = () => {
+          const nom = articleNom.trim();
+          const prix = Math.round(nombreSur(articlePrix, 0));
+          if (!nom) {
+            alert("Donnez un nom à l'article.");
+            return;
+          }
+          if (prix <= 0) {
+            alert("Donnez un prix supérieur à zéro.");
+            return;
+          }
+          // Deux articles du même nom dans la liste, et le banquier coche le
+          // mauvais : on le signale avant, pas après.
+          const memeNom = [...produits, ...penalites, ...missions].some(
+            (x) => String(x.nom || "").trim().toLowerCase() === nom.toLowerCase()
+          );
+          if (
+            memeNom &&
+            !window.confirm(
+              `« ${nom} » existe déjà dans la liste du guichet.\n\n` +
+                "En créer un second ?"
+            )
+          )
+            return;
+          const article = {
+            id: Date.now(),
+            nom: nom,
+            montant: prix,
+            type: "produit"
+          };
+          setProduits([...(produits || []), article]);
+          // Il vient de le créer pour le vendre : autant le mettre déjà au
+          // panier, il ne reste qu'à valider.
+          setSelectionBanquier([...selectionBanquier, article]);
+          setArticleNom("");
+          setArticlePrix("");
+        };
+
+        /*
          * Le guichet libre.
          *
          * Tout ce que la soirée invente et que la boutique ne prévoit pas :
@@ -7437,6 +7637,15 @@
               ? `Débiter ${montant}$ à ${jB.nom} ?`
               : `Créditer ${montant}$ à ${jB.nom} ?`;
           if (!window.confirm(`${phrase}\n\nMotif : ${motif}`)) return;
+
+          // Le joueur du guichet voit son compte bouger ; le destinataire
+          // d'un virement n'est pas là, il le lira à la borne.
+          const bouge = vers ? -montant : sens * montant;
+          presenterVariation(
+            jB.id,
+            nombreSur(jB.solde, 0),
+            nombreSur(jB.solde, 0) + bouge
+          );
 
           setJoueurs((prev) =>
             prev.map((j) => {
@@ -7633,6 +7842,11 @@
                 : j
             )
           );
+          presenterVariation(
+            jB.id,
+            nombreSur(jB.solde, 0),
+            Math.max(0, nombreSur(jB.solde, 0) + credite)
+          );
           setPoseTable("");
           setRameneTable("");
         };
@@ -7738,6 +7952,13 @@
             })
           );
 
+          // La vitrine montre le compte qui bouge avant que le banquier
+          // ne referme son alerte : le joueur regarde l'autre écran.
+          presenterVariation(
+            jB.id,
+            nombreSur(jB.solde, 0),
+            nombreSur(jB.solde, 0) + gainsTotal - coutTotal
+          );
           alert("Panier validé avec succès !");
           setSelectionBanquier([]);
         };
@@ -11441,6 +11662,60 @@
                     </button>
                   </div>
 
+                  {/* Les chèques de la table de jeu : du papier vierge que
+                      le croupier remplit à la main. */}
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "10px",
+                      alignItems: "flex-end",
+                      marginTop: "14px",
+                      paddingTop: "14px",
+                      borderTop: "1px solid #444"
+                    }}
+                  >
+                    <div style={{ flex: 4, color: "#777", fontSize: "0.78rem" }}>
+                      <strong style={{ color: "#aaa" }}>
+                        Chèques de la table de jeu
+                      </strong>
+                      <div style={{ marginTop: "3px" }}>
+                        Vierges : le croupier y écrit le joueur, ce qu'il a
+                        posé en s'asseyant et ce qu'il remporte. Le joueur
+                        porte le papier au guichet, le banquier recopie les
+                        deux chiffres dans « Régler une table payée en
+                        papier », crédite, et jette le chèque. Aucun code :
+                        ils ne passent pas par la borne. Une pile à poser à
+                        la table, elle sert toute la soirée.
+                      </div>
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <label style={{ fontSize: "0.78rem" }}>Exemplaires :</label>
+                      <ChampSaisie
+                        type="number"
+                        min="1"
+                        value={qteTable}
+                        onChange={(e) => setQteTable(Number(e.target.value))}
+                        aria-label="Exemplaires des chèques de table"
+                        style={{ width: "100%", padding: "8px" }}
+                      />
+                    </div>
+                    <button
+                      onClick={imprimerChequesTable}
+                      style={{
+                        padding: "8px 15px",
+                        background: "#9C27B0",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: "6px",
+                        fontWeight: "bold",
+                        cursor: "pointer",
+                        whiteSpace: "nowrap"
+                      }}
+                    >
+                      🎲 Chèques de table
+                    </button>
+                  </div>
+
                   <div
                     id="printable-area"
                     style={{
@@ -11615,6 +11890,139 @@
                               À saisir à la borne · valable une seule fois
                             </div>
                           </div>
+                        ) : ch.genre === "table" ? (
+                          // Le chèque de la table : rien d'imprimé que les
+                          // intitulés. Le croupier écrit, le banquier
+                          // recopie au guichet et jette le papier. Le fond
+                          // de chèque n'a rien à faire ici — il faut de la
+                          // place blanche pour écrire.
+                          <div
+                            style={{
+                              height: "100%",
+                              display: "flex",
+                              flexDirection: "column",
+                              padding: "10px 12px",
+                              gap: "6px"
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: "8px",
+                                borderBottom: "1.5px solid #000",
+                                paddingBottom: "4px"
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "6px"
+                                }}
+                              >
+                                <img
+                                  src="logo-cheque.png"
+                                  alt=""
+                                  style={{
+                                    width: "22px",
+                                    height: "22px",
+                                    objectFit: "contain"
+                                  }}
+                                />
+                                <span
+                                  style={{
+                                    fontSize: "0.72rem",
+                                    fontWeight: "bold",
+                                    letterSpacing: "1px"
+                                  }}
+                                >
+                                  CHÈQUE DE TABLE
+                                </span>
+                              </div>
+                              <span
+                                style={{
+                                  fontSize: "0.68rem",
+                                  whiteSpace: "nowrap"
+                                }}
+                              >
+                                Table n°{" "}
+                                <span
+                                  style={{
+                                    display: "inline-block",
+                                    width: "34px",
+                                    borderBottom: "1px solid #000"
+                                  }}
+                                />
+                              </span>
+                            </div>
+
+                            {/* Le joueur, puis ses deux montants : l'ordre
+                                dans lequel le banquier les redemandera. */}
+                            {[
+                              ["Joueur", ""],
+                              ["Jetons posés (départ)", "$"],
+                              ["Jetons ramenés (sortie)", "$"]
+                            ].map(([intitule, unite]) => (
+                              <div
+                                key={intitule}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "flex-end",
+                                  gap: "6px",
+                                  fontSize: "0.7rem"
+                                }}
+                              >
+                                <span style={{ whiteSpace: "nowrap" }}>
+                                  {intitule} :
+                                </span>
+                                <span
+                                  style={{
+                                    flex: 1,
+                                    borderBottom: "1px solid #000",
+                                    height: "17px"
+                                  }}
+                                />
+                                {unite && (
+                                  <span style={{ fontWeight: "bold" }}>
+                                    {unite}
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+
+                            <div
+                              style={{
+                                marginTop: "auto",
+                                display: "flex",
+                                alignItems: "flex-end",
+                                gap: "6px",
+                                fontSize: "0.66rem",
+                                color: "#555"
+                              }}
+                            >
+                              <span style={{ whiteSpace: "nowrap" }}>
+                                Croupier :
+                              </span>
+                              <span
+                                style={{
+                                  width: "70px",
+                                  borderBottom: "1px solid #999",
+                                  height: "14px"
+                                }}
+                              />
+                              <span
+                                style={{
+                                  flex: 1,
+                                  textAlign: "right",
+                                  lineHeight: 1.2
+                                }}
+                              >
+                                À remettre au guichet
+                              </span>
+                            </div>
+                          </div>
                         ) : fondCheque ? (
                           <React.Fragment>
                             {/* Le fond occupe tout le chèque ; les trois
@@ -11783,7 +12191,10 @@
                   </div>
                   {fondCheque &&
                     chequesImprimerie.some(
-                      (ch) => ch.genre !== "carte" && ch.genre !== "joueur"
+                      (ch) =>
+                        ch.genre !== "carte" &&
+                        ch.genre !== "joueur" &&
+                        ch.genre !== "table"
                     ) && (
                     <div
                       className="no-print"
@@ -14150,7 +14561,7 @@
               {choix(
                 "vitrine",
                 "🪧 La vitrine",
-                "L'écran retourné vers les joueurs. Suit ce que le poste présente.",
+                "L'écran retourné vers les joueurs. Suit ce que le bookmaker ou le guichet présente.",
                 "#455A64"
               )}
               <button
@@ -16370,7 +16781,13 @@
                   marginBottom: "18px"
                 }}
               >
-                <h1 style={{ color: "#00838F", margin: 0 }}>🎩 Le Bookmaker</h1>
+                {/* Un seul écran pour deux postes : son titre dit lequel
+                    des deux parle en ce moment. */}
+                {vitrine.mode === "guichet" ? (
+                  <h1 style={{ color: "#FF9800", margin: 0 }}>🏦 Le Guichet</h1>
+                ) : (
+                  <h1 style={{ color: "#00838F", margin: 0 }}>🎩 Le Bookmaker</h1>
+                )}
                 <button
                   onClick={() => setInterfaceActive("menu")}
                   className="no-print"
@@ -16388,9 +16805,153 @@
                 </button>
               </div>
 
-              {/* La course prend le dessus dès le top départ : c'est le moment
-                  fort, tout le monde doit avoir les yeux dessus. */}
-              {enCourse ? (
+              {/* Le guichet passe devant tout le reste, course comprise : le
+                  joueur est debout au comptoir, c'est son compte qui se
+                  règle, et le banquier a ouvert la vitrine exprès. */}
+              {vitrine.mode === "guichet" ? (
+                (() => {
+                  const jV = joueurs.find(
+                    (j) => String(j.id) === String(vitrine.joueurId)
+                  );
+                  const articles = Array.isArray(vitrine.articles)
+                    ? vitrine.articles
+                    : [];
+                  // Une mission rapporte, tout le reste coûte : c'est déjà la
+                  // règle du panier, la vitrine ne fait que la montrer.
+                  const signe = (a) => (a.type === "mission" ? 1 : -1);
+                  const net = articles.reduce(
+                    (t, a) => t + signe(a) * nombreSur(a.montant, 0),
+                    0
+                  );
+                  const v = vitrine.variation;
+                  const chiffre = {
+                    fontSize: "4.2rem",
+                    fontWeight: "bold",
+                    lineHeight: 1.05,
+                    fontVariantNumeric: "tabular-nums"
+                  };
+                  const sous = { color: "#aaa", fontSize: "1.05rem", margin: 0 };
+                  return (
+                    <div
+                      style={{
+                        ...carte,
+                        border: "2px solid #FF9800",
+                        textAlign: "center",
+                        // Largeur tenue : la page est centrée par une grille,
+                        // et sans ça la fiche se rétrécit sur son contenu —
+                        // elle sautillerait d'une largeur à l'autre entre le
+                        // panier présenté et le solde qui monte.
+                        width: "min(820px, 90vw)"
+                      }}
+                    >
+                      <h2
+                        style={{
+                          color: "#FFCC80",
+                          margin: "0 0 16px",
+                          fontSize: "2rem",
+                          letterSpacing: "1px"
+                        }}
+                      >
+                        {jV ? jV.nom : "Guichet"}
+                      </h2>
+
+                      {v ? (
+                        <React.Fragment>
+                          <div
+                            style={{
+                              fontSize: "2.4rem",
+                              fontWeight: "bold",
+                              color: v.apres >= v.avant ? "#81C784" : "#EF9A9A",
+                              marginBottom: "6px"
+                            }}
+                          >
+                            {v.apres >= v.avant ? "+" : "−"}
+                            {Math.abs(v.apres - v.avant)}$
+                          </div>
+                          <p style={sous}>Votre compte</p>
+                          <div style={chiffre}>
+                            <SoldeQuiMonte
+                              avant={v.avant}
+                              apres={v.apres}
+                              quand={v.quand}
+                              duree={1000}
+                            />
+                            $
+                          </div>
+                        </React.Fragment>
+                      ) : articles.length ? (
+                        <React.Fragment>
+                          <div
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "8px",
+                              textAlign: "left",
+                              maxWidth: "560px",
+                              margin: "0 auto"
+                            }}
+                          >
+                            {articles.map((a, i) => (
+                              <div
+                                key={`${a.nom}-${i}`}
+                                style={{
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "baseline",
+                                  gap: "16px",
+                                  background: "#1a1a1a",
+                                  borderRadius: "10px",
+                                  padding: "12px 16px",
+                                  fontSize: "1.35rem"
+                                }}
+                              >
+                                <span>{a.nom}</span>
+                                <strong
+                                  style={{
+                                    color:
+                                      signe(a) > 0 ? "#81C784" : "#EF9A9A",
+                                    whiteSpace: "nowrap",
+                                    fontVariantNumeric: "tabular-nums"
+                                  }}
+                                >
+                                  {signe(a) > 0 ? "+" : "−"}
+                                  {nombreSur(a.montant, 0)}$
+                                </strong>
+                              </div>
+                            ))}
+                          </div>
+                          <div
+                            style={{
+                              marginTop: "18px",
+                              paddingTop: "14px",
+                              borderTop: "1px solid #444",
+                              fontSize: "1.9rem",
+                              fontWeight: "bold",
+                              color: net >= 0 ? "#81C784" : "#EF9A9A",
+                              fontVariantNumeric: "tabular-nums"
+                            }}
+                          >
+                            {net >= 0 ? "+" : "−"}
+                            {Math.abs(net)}$
+                          </div>
+                          <p style={{ ...sous, marginTop: "10px" }}>
+                            Compte actuel : {jV ? nombreSur(jV.solde, 0) : 0}$
+                          </p>
+                        </React.Fragment>
+                      ) : (
+                        <React.Fragment>
+                          <p style={sous}>Votre compte</p>
+                          <div style={chiffre}>
+                            {jV ? nombreSur(jV.solde, 0) : 0}$
+                          </div>
+                        </React.Fragment>
+                      )}
+                    </div>
+                  );
+                })()
+              ) : /* La course prend le dessus dès le top départ : c'est le
+                     moment fort, tout le monde doit avoir les yeux dessus. */
+              enCourse ? (
                 // La piste ne court que sur l'écran de la salle. Deux
                 // animations lancées en même temps ne tombent jamais tout à
                 // fait d'accord, et personne ne sait plus où regarder : la
@@ -17879,6 +18440,31 @@
                   🏦 Guichet Banquier
                 </h1>
                 {ongletsDeuxPostes("banquier")}
+                {/* L'écran retourné vers la salle. Fermé, il reste au
+                    bookmaker ; ouvert, il montre au joueur ce qu'on lui
+                    prépare, puis son compte qui bouge. */}
+                <button
+                  onClick={basculerVitrineGuichet}
+                  aria-pressed={vitrineGuichet}
+                  title={
+                    vitrineGuichet
+                      ? "La vitrine montre au joueur ce que vous cochez"
+                      : "La vitrine reste au bookmaker"
+                  }
+                  style={{
+                    padding: "10px 15px",
+                    background: vitrineGuichet ? "#FF9800" : "#2a2a2a",
+                    color: vitrineGuichet ? "#fff" : "#9e9e9e",
+                    border:
+                      "1px solid " + (vitrineGuichet ? "#FFB74D" : "#555"),
+                    borderRadius: "6px",
+                    fontWeight: "bold",
+                    cursor: "pointer",
+                    whiteSpace: "nowrap"
+                  }}
+                >
+                  🪧 Vitrine {vitrineGuichet ? "ouverte" : "fermée"}
+                </button>
                 <button
                   onClick={exporterBaseExcel}
                   style={{
@@ -17955,6 +18541,89 @@
                       boxSizing: "border-box"
                     }}
                   />
+                </div>
+
+                {/* Créer un article sans quitter le guichet : un acteur
+                    arrive avec quelque chose à vendre qui n'était pas
+                    prévu. L'article part au panier aussitôt. */}
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "10px",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    background: "#2a2a2a",
+                    border: "1px dashed #666",
+                    borderRadius: "8px",
+                    padding: "12px"
+                  }}
+                >
+                  <input
+                    type="text"
+                    placeholder="Nouvel article à vendre"
+                    value={articleNom}
+                    onChange={(e) => setArticleNom(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") creerArticleGuichet();
+                    }}
+                    aria-label="Nom du nouvel article"
+                    style={{
+                      flex: "3 1 180px",
+                      minWidth: 0,
+                      padding: "12px",
+                      background: "#333",
+                      color: "#fff",
+                      border: "1px solid #555",
+                      borderRadius: "6px",
+                      fontSize: "1rem"
+                    }}
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="Prix"
+                    value={articlePrix}
+                    onChange={(e) => setArticlePrix(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") creerArticleGuichet();
+                    }}
+                    aria-label="Prix du nouvel article"
+                    style={{
+                      flex: "1 1 90px",
+                      minWidth: 0,
+                      padding: "12px",
+                      background: "#333",
+                      color: "#fff",
+                      border: "1px solid #555",
+                      borderRadius: "6px",
+                      fontSize: "1rem"
+                    }}
+                  />
+                  <button
+                    onClick={creerArticleGuichet}
+                    style={{
+                      padding: "12px 18px",
+                      background: "#FF9800",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: "6px",
+                      fontWeight: "bold",
+                      cursor: "pointer",
+                      whiteSpace: "nowrap"
+                    }}
+                  >
+                    ➕ Créer
+                  </button>
+                  <div
+                    style={{
+                      flexBasis: "100%",
+                      color: "#888",
+                      fontSize: "0.78rem"
+                    }}
+                  >
+                    Il rejoint la liste ci-dessous et le panier, et reste
+                    disponible pour les joueurs suivants.
+                  </div>
                 </div>
 
                 <div
