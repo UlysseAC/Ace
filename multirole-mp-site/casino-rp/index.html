@@ -9340,7 +9340,14 @@
                     }}
                     style={{
                       padding: "10px 18px",
-                      background: soireeDebut ? "#455A64" : "#4CAF50",
+                      // En pause, le bouton prend la couleur du bandeau : les
+                      // deux parlent de la même chose, ils doivent se
+                      // ressembler.
+                      background: !soireeDebut
+                        ? "#4CAF50"
+                        : pauseSoiree
+                          ? "#8D6E63"
+                          : "#455A64",
                       color: "#fff",
                       border: "none",
                       borderRadius: "6px",
@@ -9348,9 +9355,18 @@
                       cursor: "pointer"
                     }}
                   >
-                    {soireeDebut
-                      ? `⏱️ Soirée en cours — bloc ${blocInvest}`
-                      : "▶️ Démarrer la soirée"}
+                    {/*
+                      Ce bouton disait « Soirée en cours » alors que le
+                      bandeau juste en dessous annonçait « SOIRÉE EN PAUSE ».
+                      Les deux étaient vrais — la soirée a bien démarré, et
+                      elle est bien suspendue — mais côte à côte ils se
+                      contredisaient, et on ne savait plus lequel croire.
+                    */}
+                    {!soireeDebut
+                      ? "▶️ Démarrer la soirée"
+                      : pauseSoiree
+                        ? `⏸️ Soirée en pause — bloc ${blocInvest}`
+                        : `⏱️ Soirée en cours — bloc ${blocInvest}`}
                   </button>
                   {/* Tout suspendre d'un coup : courses, blocs, échéances des
                       projets, durée du paradis fiscal, temps de garde des
