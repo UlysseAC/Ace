@@ -3533,6 +3533,7 @@
         const [selectionBanquier, setSelectionBanquier] = React.useState([]);
         // Le formulaire de création d'article : local à l'appareil du
         // banquier, il n'a aucune raison de voyager jusqu'à la base.
+        const [codeAReactiver, setCodeAReactiver] = React.useState("");
         const [articleNom, setArticleNom] = React.useState("");
         const [articlePrix, setArticlePrix] = React.useState("");
         /*
@@ -7910,6 +7911,121 @@
           setSelectionBanquier([...selectionBanquier, article]);
           setArticleNom("");
           setArticlePrix("");
+        };
+
+        /*
+         * Rendre un papier à nouveau valide.
+         *
+         * Un code servi est mort pour la soirée, et c'est ce qui empêche une
+         * photo de chèque de valoir autant de fois qu'il y a de joueurs.
+         * Mais la soirée se trompe aussi : un joueur saisit le code d'un
+         * autre, un acteur distribue deux fois le même papier, une carte
+         * part par erreur. Il fallait alors attendre la partie suivante.
+         *
+         * Le banquier peut donc remettre un code en circulation. L'argent
+         * déjà versé, lui, ne revient pas tout seul : s'il doit bouger,
+         * c'est le guichet libre juste à côté — les deux gestes sont
+         * distincts, et les confondre ferait des corrections invisibles.
+         */
+        const reactiverCode = () => {
+          const saisi = String(codeAReactiver || "").trim();
+          if (!saisi) {
+            alert("Saisissez le code à remettre en circulation.");
+            return;
+          }
+          const q = (codesRegistre || []).find(
+            (x) =>
+              String(x.code) === saisi ||
+              String(x.hash || "").substring(0, 12) === saisi.toUpperCase()
+          );
+          if (!q) {
+            alert(
+              "Code inconnu au registre.\n\n" +
+                "Vérifiez le numéro, ou chargez la série dans l'Admin."
+            );
+            return;
+          }
+
+          /*
+           * Une étiquette d'objet ne s'encaisse jamais : ce qui la bloque,
+           * c'est le porteur déclaré. La libérer, c'est donc effacer ce
+           * porteur — et c'est le geste à faire quand une pièce change de
+           * main sans droit d'achat, ou revient à son acteur.
+           */
+          if (q.type === "Objet") {
+            const p = porteurDe(q.objetNom);
+            if (!p) {
+              alert(`« ${q.objetNom} » est déjà libre.`);
+              return;
+            }
+            if (
+              !window.confirm(
+                `« ${q.objetNom} » est ` +
+                  (p.vendu ? `rapporté par ${p.nom}` : `chez ${p.nom}`) +
+                  ".\n\nLe libérer ? Le prochain joueur qui saisira son " +
+                  "code le prendra, sans droit d'achat."
+              )
+            )
+              return;
+            setPorteursObjets((prec) =>
+              (prec || []).filter(
+                (x) => String(x.objet) !== String(q.objetNom)
+              )
+            );
+            setCodeAReactiver("");
+            alert(`« ${q.objetNom} » est libre.`);
+            return;
+          }
+
+          if (q.statut !== "Encaissé") {
+            alert(`Ce code est déjà valide.\n\n${ceQuOuvreLeCode(q)}`);
+            return;
+          }
+          if (
+            !window.confirm(
+              `${ceQuOuvreLeCode(q)}\n\n` +
+                "Encaissé" +
+                (q.parNom ? ` par ${q.parNom}` : "") +
+                (q.leQuand ? `, à ${q.leQuand}` : "") +
+                ".\n\nLe rendre valide ? L'argent déjà versé n'est pas " +
+                "repris : servez-vous du guichet libre si le compte doit " +
+                "bouger."
+            )
+          )
+            return;
+          setCodesRegistre((prev) =>
+            prev.map((x) =>
+              x.hash === q.hash
+                ? {
+                    ...x,
+                    statut: "Valide",
+                    parNom: null,
+                    leQuand: null,
+                    // Un piège remis en circulation repart désarmé : sinon
+                    // il mordrait encore au profit de son premier poseur.
+                    armePar: null,
+                    armeNom: null,
+                    armeQuand: null
+                  }
+                : x
+            )
+          );
+          // Les parties enregistrées avant le registre gardent le code dans
+          // la liste du joueur : sans ça il resterait refusé chez lui.
+          setJoueurs((prev) =>
+            prev.map((j) =>
+              (j.codesUtilises || []).includes(q.hash)
+                ? {
+                    ...j,
+                    codesUtilises: (j.codesUtilises || []).filter(
+                      (h) => h !== q.hash
+                    )
+                  }
+                : j
+            )
+          );
+          setCodeAReactiver("");
+          alert("Code à nouveau valide.\n\nLe papier peut resservir.");
         };
 
         /*
@@ -19659,6 +19775,79 @@
                     {destTransac
                       ? "L'argent change de poche : rien n'entre ni ne sort du jeu."
                       : "Sans destinataire, l'argent sort du jeu ou y entre — il passe à un acteur, qui n'a pas de compte."}
+                  </div>
+                </div>
+
+                {/* Remettre un papier en circulation : un code saisi par
+                    erreur, une carte distribuée deux fois, une pièce qui a
+                    changé de main sans droit d'achat. */}
+                <div
+                  style={{
+                    background: "#2a2a2a",
+                    border: "1px solid #555",
+                    borderRadius: "8px",
+                    padding: "15px"
+                  }}
+                >
+                  <div style={{ fontWeight: "bold", marginBottom: "8px" }}>
+                    ♻️ Rendre un code valide
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "10px",
+                      flexWrap: "wrap",
+                      alignItems: "center"
+                    }}
+                  >
+                    <input
+                      type="text"
+                      value={codeAReactiver}
+                      onChange={(e) => setCodeAReactiver(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") reactiverCode();
+                      }}
+                      placeholder="Code du chèque, de la carte ou de l'objet"
+                      aria-label="Code à remettre en circulation"
+                      style={{
+                        flex: "3 1 220px",
+                        minWidth: 0,
+                        padding: "12px",
+                        background: "#333",
+                        color: "#fff",
+                        border: "1px solid #555",
+                        borderRadius: "6px",
+                        fontSize: "1.1rem"
+                      }}
+                    />
+                    <button
+                      onClick={reactiverCode}
+                      style={{
+                        padding: "12px 18px",
+                        background: "#00838F",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: "6px",
+                        fontWeight: "bold",
+                        cursor: "pointer",
+                        whiteSpace: "nowrap"
+                      }}
+                    >
+                      ♻️ Remettre en circulation
+                    </button>
+                  </div>
+                  <div
+                    style={{
+                      color: "#777",
+                      fontSize: "0.76rem",
+                      marginTop: "8px"
+                    }}
+                  >
+                    Le papier redevient saisissable à la borne. L'argent déjà
+                    versé n'est pas repris — utilisez le guichet libre
+                    ci-dessus si le compte doit bouger. Pour l'étiquette d'un
+                    objet, ça libère la pièce : le prochain qui tape son code
+                    la prend, sans droit d'achat.
                   </div>
                 </div>
               </div>
