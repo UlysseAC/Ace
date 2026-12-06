@@ -18874,9 +18874,11 @@
               >
                 {boutonPleinEcran()}
               </div>
-              {/* Décompte discret, dans un coin, seulement à l'approche. */}
-              {!sansCourses &&
-                course.active &&
+              {/* Décompte discret, dans un coin, seulement à l'approche.
+                  Il reste sur l'écran sans les courses : savoir qu'une
+                  course approche n'oblige pas à la regarder, et la salle
+                  doit pouvoir s'y rendre à temps. */}
+              {course.active &&
                 !!soireeDebut &&
                 course.phase === PHASES.ANNONCE && (
                   <div
