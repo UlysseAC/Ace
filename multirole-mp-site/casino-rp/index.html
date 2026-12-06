@@ -286,8 +286,9 @@
        * porteur déclaré.
        *
        * Le code ne se consomme jamais : il vit sur l'accessoire, et sert
-       * autant de fois que l'objet change de main. Ce qui se consomme, c'est
-       * le droit de s'en servir — voir SERIE_ACHATS.
+       * autant de fois que la pièce change de main. Il se verrouille sur son
+       * porteur, et se rouvre quand celui-ci rapporte la pièce à un
+       * personnage : l'acteur peut alors la remettre en jeu.
        *
        * Collez l'étiquette SOUS l'objet, ou à l'intérieur : un code lisible
        * de loin se fait taper par quelqu'un qui n'a jamais touché la pièce.
@@ -313,28 +314,6 @@
         (SERIE_OBJETS.find((o) => o.objet === objet) || {}).feminin === true;
       const accordObjet = (objet) => (objetFeminin(objet) ? "e" : "");
       const pronomObjet = (objet) => (objetFeminin(objet) ? "la" : "le");
-
-      /*
-       * Les droits d'achat.
-       *
-       * Un objet qui a déjà un porteur est verrouillé : personne ne peut se
-       * l'attribuer en tapant son code. Sans quoi il suffirait de lire le
-       * code par-dessus une épaule pour voler la pièce à distance.
-       *
-       * Le verrou ne saute qu'avec un droit d'achat : un bout de papier à
-       * usage unique que le vendeur remet à l'acheteur en même temps que
-       * l'objet. L'acheteur saisit le droit, puis le code de l'objet, et la
-       * pièce change officiellement de main.
-       *
-       * Comme les chèques, ces papiers resservent d'une soirée à l'autre :
-       * « Nouvelle partie » les rend tous valides.
-       */
-      const SERIE_ACHATS = [
-        "1614", "1763", "1968", "2013", "2144", "2408",
-        "2486", "2688", "3028", "3961", "4078", "4622",
-        "4657", "4943", "5744", "6054", "7101", "7499",
-        "7851", "7955", "8104", "9313", "9858", "9974"
-      ];
 
       // Tous les codes de la série, à plat, dans l'ordre des blocs.
       const codesDeLaSerie = () => {
@@ -407,12 +386,6 @@
           statut: "Valide",
           type: "Objet",
           objetNom: o.objet
-        })),
-        ...SERIE_ACHATS.map((code) => ({
-          hash: "ACH_" + String(code),
-          code: String(code),
-          statut: "Valide",
-          type: "Achat"
         }))
       ];
 
@@ -3472,8 +3445,9 @@
          *
          * Une ligne par objet qui a trouvé un porteur : les autres sont
          * encore libres, et le premier qui saisit leur code les prend. Une
-         * ligne « vendu » clôt l'affaire — l'objet est parti chez un
-         * personnage, il ne circule plus.
+         * La ligne disparaît quand le porteur rapporte la pièce à un
+         * personnage : l'acteur l'a entre les mains, il peut la remettre en
+         * jeu, et l'étiquette redevient saisissable par le suivant.
          */
         const [porteursObjets, setPorteursObjets] = useEtatPartage(
           "porteursObjets",
@@ -3609,14 +3583,9 @@
             const p = porteurDe(q.objetNom);
             return (
               `🏺 ${q.objetNom} — ` +
-              (!p
-                ? "libre"
-                : p.vendu
-                  ? `rapporté${accordObjet(q.objetNom)} par ${p.nom}`
-                  : `chez ${p.nom}`)
+              (!p ? "libre" : `chez ${p.nom}`)
             );
           }
-          if (q.type === "Achat") return "🎟️ Droit d'achat";
           if (q.type === "Carte") {
             const c = (cartesJeu || []).find(
               (x) => String(x.id) === String(q.carteId)
@@ -4303,7 +4272,6 @@
           codesUtilises: [],
           missionsFaites: [],
           objetsTrouves: [],
-          droitAchat: false,
           produitsAchetes: [],
           penalitesSubies: []
         });
@@ -7028,26 +6996,11 @@
         };
 
         /*
-         * Les chèques de la table de jeu.
-         *
-         * Du papier vierge, et c'est tout l'intérêt. Le croupier inscrit le
-         * joueur, ce qu'il a posé en s'asseyant et ce qu'il remporte ; le
-         * joueur porte le papier au guichet, le banquier recopie les deux
-         * chiffres dans « Régler une table payée en papier », crédite, et
-         * jette le chèque.
-         *
-         * Donc pas de code à vérifier et rien à enregistrer : ces chèques ne
-         * passent jamais par la borne. Un même modèle sert toute la soirée,
-         * on en imprime une pile et on la pose à la table.
-         */
-        /*
-         * Les étiquettes des objets et les droits d'achat.
+         * Les étiquettes des objets.
          *
          * Six étiquettes, une par pièce, à coller dessous — un code lisible
-         * de loin se fait taper par quelqu'un qui n'a jamais touché l'objet.
-         * Et une pile de droits d'achat, que le vendeur remet avec la pièce.
-         *
-         * Les deux séries sont fixes : le papier ressert d'une soirée sur
+         * de loin se fait taper par quelqu'un qui n'a jamais touché la
+         * pièce. La série est fixe : le papier ressert d'une soirée sur
          * l'autre, comme les cartes.
          */
         const imprimerEtiquettesObjets = () => {
@@ -7060,12 +7013,19 @@
           );
         };
 
-        const imprimerDroitsAchat = () => {
-          setChequesImprimerie(
-            SERIE_ACHATS.map((code) => ({ genre: "achat", code: String(code) }))
-          );
-        };
-
+        /*
+         * Les chèques de la table de jeu.
+         *
+         * Du papier vierge, et c'est tout l'intérêt. Le croupier inscrit le
+         * joueur, ce qu'il a posé en s'asseyant et ce qu'il remporte ; le
+         * joueur porte le papier au guichet, le banquier recopie les deux
+         * chiffres dans « Régler une table payée en papier », crédite, et
+         * jette le chèque.
+         *
+         * Donc pas de code à vérifier et rien à enregistrer : ces chèques ne
+         * passent jamais par la borne. Un même modèle sert toute la soirée,
+         * on en imprime une pile et on la pose à la table.
+         */
         const imprimerChequesTable = () => {
           const combien = Math.max(1, Math.round(nombreSur(qteTable, 20)));
           setChequesImprimerie(
@@ -7078,11 +7038,14 @@
 
         // ---- Les six objets, et qui les tient ----
         // Pas de ligne = objet libre : le premier qui saisit son code le
-        // prend. Une ligne = un porteur, donc un verrou. Une ligne « vendu »
-        // = la pièce est partie chez un personnage.
+        // prend. Une ligne = un porteur, donc un verrou.
+        //
+        // Une partie enregistrée avant que la vente ne libère la pièce peut
+        // porter des lignes « vendu » : elles valaient « sortie du jeu », et
+        // se lisent aujourd'hui comme une pièce libre.
         const porteurDe = (objet) =>
           (porteursObjets || []).find(
-            (p) => String(p.objet) === String(objet)
+            (p) => !p.vendu && String(p.objet) === String(objet)
           ) || null;
 
         // Une seule ligne par objet : la nouvelle remplace l'ancienne.
@@ -7091,6 +7054,12 @@
             ...(prec || []).filter((p) => String(p.objet) !== String(objet)),
             { objet: objet, ...ligne }
           ]);
+
+        // La pièce repart en jeu : plus de porteur, l'étiquette se resaisit.
+        const libererObjet = (objet) =>
+          setPorteursObjets((prec) =>
+            (prec || []).filter((p) => String(p.objet) !== String(objet))
+          );
 
         // ================= LOGIQUE SCANNER & DEFAUSSE =================
         // `parCode` distingue un code tapé d'un bouton cliqué. Masquer les
@@ -7142,14 +7111,6 @@
             if (type === "mission" && objetDonnee.estObjet) {
               const quoi = objetDonnee.objetNom || objetDonnee.nom;
               const ligne = porteurDe(quoi);
-              if (ligne && ligne.vendu) {
-                alert(
-                  `« ${quoi} » a déjà été rapporté${accordObjet(quoi)}` +
-                    (ligne.nom ? ` par ${ligne.nom}` : "") +
-                    ".\n\nLa pièce est sortie du jeu."
-                );
-                return false;
-              }
               if (
                 ligne &&
                 String(ligne.joueurId) !== String(joueurActuel.id)
@@ -7165,14 +7126,17 @@
             }
           }
 
-          // La pièce part chez son personnage : elle ne circule plus.
+          /*
+           * La pièce part chez son personnage, et l'étiquette se rouvre.
+           *
+           * L'acteur l'a maintenant entre les mains : il la remet en jeu
+           * quand il veut, et le joueur suivant la déclare en saisissant le
+           * code. Une pièce peut donc tourner toute la soirée — mais pas
+           * rapporter indéfiniment : chaque couple objet-personnage n'a
+           * qu'un chèque, et il ne s'encaisse qu'une fois.
+           */
           if (type === "mission" && objetDonnee.estObjet) {
-            noterPorteur(objetDonnee.objetNom || objetDonnee.nom, {
-              joueurId: joueurActuel.id,
-              nom: joueurActuel.nom,
-              quand: new Date().toLocaleTimeString(),
-              vendu: true
-            });
+            libererObjet(objetDonnee.objetNom || objetDonnee.nom);
           }
 
           const hashSimule =
@@ -7467,36 +7431,27 @@
           /*
            * L'étiquette collée sur un objet.
            *
-           * Elle ne verse rien : elle dit qui tient la pièce. Libre, elle se
-           * ramasse ; tenue par un autre, il faut d'abord un droit d'achat ;
-           * déjà rapportée, c'est fini. Et le code ne s'use pas — il doit
-           * servir à chaque fois que l'objet change de main.
+           * Elle ne verse rien : elle dit qui tient la pièce. Libre, elle
+           * se ramasse ; tenue par un autre, elle est verrouillée jusqu'à ce
+           * qu'il la rapporte à un personnage. Et le code ne s'use pas — il
+           * doit servir à chaque fois que la pièce change de main.
            */
           if (codeValide.type === "Objet") {
             const quoi = codeValide.objetNom;
             const ligne = porteurDe(quoi);
-            if (ligne && ligne.vendu) {
-              alert(
-                `« ${quoi} » a déjà été rapporté${accordObjet(quoi)}` +
-                  (ligne.nom ? ` par ${ligne.nom}` : "") +
-                  ".\n\nLa pièce est sortie du jeu."
-              );
-              return;
-            }
             if (ligne && String(ligne.joueurId) === String(joueurActuel.id)) {
               alert(`« ${quoi} » est déjà à vous.`);
               return;
             }
-            if (ligne && !joueurActuel.droitAchat) {
+            if (ligne) {
               alert(
-                `« ${quoi} » est à quelqu'un d'autre.\n\n` +
-                  "Pour le lui reprendre, achetez-le-lui : il vous remettra " +
-                  "un droit d'achat, à saisir ici avant ce code."
+                `« ${quoi} » est à ${ligne.nom || "quelqu'un d'autre"}.\n\n` +
+                  "La pièce se libérera quand il l'aura rapportée à un " +
+                  "personnage. Le banquier peut aussi la libérer depuis son " +
+                  "guichet."
               );
               return;
             }
-            // Un rachat consomme le droit ; une pièce libre se ramasse sans.
-            const rachat = !!ligne;
             noterPorteur(quoi, {
               joueurId: joueurActuel.id,
               nom: joueurActuel.nom,
@@ -7507,12 +7462,7 @@
                 String(j.id) === String(joueurActuel.id)
                   ? {
                       ...j,
-                      droitAchat: rachat ? false : j.droitAchat,
-                      historique: [
-                        `Objet en main : ${quoi}` +
-                          (rachat ? " (racheté)" : ""),
-                        ...j.historique
-                      ]
+                      historique: [`Objet en main : ${quoi}`, ...j.historique]
                     }
                   : j
               )
@@ -7524,54 +7474,6 @@
                   quoi
                 )}. Le joueur qui gagne est celui qui a réussi à obtenir ` +
                 "un objet et qui a le plus d'argent."
-            );
-            return;
-          }
-
-          /*
-           * Un droit d'achat.
-           *
-           * Il ne vaut pas d'argent : l'argent passe par le guichet. Il
-           * déverrouille le prochain objet dont on saisit le code, une seule
-           * fois, et c'est le vendeur qui le remet avec la pièce.
-           */
-          if (codeValide.type === "Achat") {
-            if (joueurActuel.droitAchat) {
-              alert(
-                "Vous avez déjà un droit d'achat en attente.\n\n" +
-                  "Servez-vous-en d'abord : celui-ci reste valable, ne le " +
-                  "jetez pas."
-              );
-              return;
-            }
-            setJoueurs((prev) =>
-              prev.map((j) =>
-                String(j.id) === String(joueurActuel.id)
-                  ? {
-                      ...j,
-                      droitAchat: true,
-                      historique: ["Droit d'achat en poche", ...j.historique]
-                    }
-                  : j
-              )
-            );
-            setCodesRegistre((prev) =>
-              prev.map((q) =>
-                q.hash === codeValide.hash
-                  ? {
-                      ...q,
-                      statut: "Encaissé",
-                      parNom: joueurActuel.nom,
-                      leQuand: new Date().toLocaleTimeString()
-                    }
-                  : q
-              )
-            );
-            setCodeManuel("");
-            alert(
-              "Droit d'achat enregistré.\n\n" +
-                "Saisissez maintenant le code collé sur l'objet que vous " +
-                "venez d'acheter."
             );
             return;
           }
@@ -8166,7 +8068,8 @@
            * Une étiquette d'objet ne s'encaisse jamais : ce qui la bloque,
            * c'est le porteur déclaré. La libérer, c'est donc effacer ce
            * porteur — et c'est le geste à faire quand une pièce change de
-           * main sans droit d'achat, ou revient à son acteur.
+           * main sans passer par un personnage : un joueur qui la revend à
+           * un autre, ou qui la rend à son acteur.
            */
           if (q.type === "Objet") {
             const p = porteurDe(q.objetNom);
@@ -8176,20 +8079,13 @@
             }
             if (
               !window.confirm(
-                `« ${q.objetNom} » est ` +
-                  (p.vendu
-                    ? `rapporté${accordObjet(q.objetNom)} par ${p.nom}`
-                    : `chez ${p.nom}`) +
-                  ".\n\nLe libérer ? Le prochain joueur qui saisira son " +
-                  "code le prendra, sans droit d'achat."
+                `« ${q.objetNom} » est chez ${p.nom}.\n\n` +
+                  "La libérer ? Le prochain joueur qui saisira son code la " +
+                  "prendra."
               )
             )
               return;
-            setPorteursObjets((prec) =>
-              (prec || []).filter(
-                (x) => String(x.objet) !== String(q.objetNom)
-              )
-            );
+            libererObjet(q.objetNom);
             setCodeAReactiver("");
             alert(`« ${q.objetNom} » est libre.`);
             return;
@@ -12587,8 +12483,8 @@
                     </button>
                   </div>
 
-                  {/* Les objets de la fin : les étiquettes collées dessus,
-                      les droits d'achat, et où sont les pièces. */}
+                  {/* Les objets de la fin : les étiquettes collées dessous,
+                      et où sont les pièces en ce moment. */}
                   <div
                     style={{
                       display: "flex",
@@ -12601,18 +12497,19 @@
                   >
                     <div style={{ flex: 4, color: "#777", fontSize: "0.78rem" }}>
                       <strong style={{ color: "#aaa" }}>
-                        Objets de la fin — étiquettes et droits d'achat
+                        Objets de la fin — les étiquettes
                       </strong>
                       <div style={{ marginTop: "3px" }}>
                         Une étiquette par pièce, <strong>à coller dessous</strong> :
                         qui la reçoit saisit son code et en devient le
                         porteur. Tant qu'elle a un porteur, le code est
-                        verrouillé — il faut un droit d'achat, que le vendeur
-                        remet avec la pièce, pour qu'elle change de main.
-                        {" "}
-                        {SERIE_ACHATS.length} droits dans la pile, à usage
-                        unique. Rapportée à un personnage, la pièce sort du
-                        jeu et ne peut plus être encaissée par personne.
+                        verrouillé — personne d'autre ne peut se l'attribuer.
+                        Il se rouvre dès que le porteur rapporte la pièce à
+                        un personnage : l'acteur l'a en main, il la remet en
+                        jeu quand il veut, et elle peut retourner chez un
+                        autre personnage. Chaque couple pièce-personnage n'a
+                        qu'un chèque, et il ne s'encaisse qu'une fois. Le
+                        guichet peut aussi libérer une pièce à la main.
                       </div>
                       <div
                         style={{
@@ -12624,26 +12521,19 @@
                       >
                         {SERIE_OBJETS.map((o) => {
                           const p = porteurDe(o.objet);
-                          const etat = !p
-                            ? "libre"
-                            : p.vendu
-                              ? `rapporté${accordObjet(o.objet)} par ${p.nom}`
-                              : `chez ${p.nom}`;
                           return (
                             <span
                               key={o.code}
                               style={{
                                 background: "#1a1a1a",
-                                border:
-                                  "1px solid " +
-                                  (!p ? "#555" : p.vendu ? "#33691E" : "#8D6E63"),
+                                border: "1px solid " + (p ? "#8D6E63" : "#555"),
                                 borderRadius: "6px",
                                 padding: "3px 8px",
                                 fontSize: "0.76rem",
                                 color: "#bbb"
                               }}
                             >
-                              🏺 {o.objet} — {etat}
+                              🏺 {o.objet} — {p ? `chez ${p.nom}` : "libre"}
                             </span>
                           );
                         })}
@@ -12670,21 +12560,6 @@
                         }}
                       >
                         🏺 Étiquettes des objets
-                      </button>
-                      <button
-                        onClick={imprimerDroitsAchat}
-                        style={{
-                          padding: "8px 15px",
-                          background: "#455A64",
-                          color: "#fff",
-                          border: "none",
-                          borderRadius: "6px",
-                          fontWeight: "bold",
-                          cursor: "pointer",
-                          whiteSpace: "nowrap"
-                        }}
-                      >
-                        🎟️ Droits d'achat
                       </button>
                     </div>
                   </div>
@@ -12863,10 +12738,10 @@
                               À saisir à la borne · valable une seule fois
                             </div>
                           </div>
-                        ) : ch.genre === "objet" || ch.genre === "achat" ? (
-                          // L'étiquette d'une pièce, ou un droit d'achat :
-                          // un intitulé, un code, et ce qu'on en fait. Pas
-                          // de fond de chèque — ce n'est pas un chèque.
+                        ) : ch.genre === "objet" ? (
+                          // L'étiquette d'une pièce : un intitulé, un code,
+                          // et ce qu'on en fait. Pas de fond de chèque — ce
+                          // n'est pas un chèque.
                           <div
                             style={{
                               height: "100%",
@@ -12886,21 +12761,17 @@
                                 color: "#666"
                               }}
                             >
-                              {ch.genre === "objet"
-                                ? "À COLLER SOUS L'OBJET"
-                                : "DROIT D'ACHAT"}
+                              À COLLER SOUS L'OBJET
                             </div>
-                            {ch.genre === "objet" && (
-                              <div
-                                style={{
-                                  fontSize: "1.05rem",
-                                  fontWeight: "bold",
-                                  lineHeight: 1.2
-                                }}
-                              >
-                                🏺 {ch.nom}
-                              </div>
-                            )}
+                            <div
+                              style={{
+                                fontSize: "1.05rem",
+                                fontWeight: "bold",
+                                lineHeight: 1.2
+                              }}
+                            >
+                              🏺 {ch.nom}
+                            </div>
                             <div
                               style={{
                                 fontSize: "1.5rem",
@@ -12920,9 +12791,7 @@
                                 lineHeight: 1.3
                               }}
                             >
-                              {ch.genre === "objet"
-                                ? "Qui reçoit la pièce saisit ce code à la borne."
-                                : "À remettre avec l'objet vendu · vaut une seule fois"}
+                              Qui reçoit la pièce saisit ce code à la borne.
                             </div>
                           </div>
                         ) : ch.genre === "table" ? (
@@ -13230,8 +13099,7 @@
                         ch.genre !== "carte" &&
                         ch.genre !== "joueur" &&
                         ch.genre !== "table" &&
-                        ch.genre !== "objet" &&
-                        ch.genre !== "achat"
+                        ch.genre !== "objet"
                     ) && (
                     <div
                       className="no-print"
@@ -14187,17 +14055,16 @@
                           </div>
                         </div>
                       </div>
-                      {/* Les pièces qu'on tient, et le droit d'achat en
-                          poche : le joueur doit pouvoir vérifier que la
-                          borne l'a bien noté avant de négocier. */}
+                      {/* Les pièces qu'on tient : le joueur doit pouvoir
+                          vérifier que la borne l'a bien noté avant de
+                          négocier. */}
                       {(() => {
                         const miennes = (porteursObjets || []).filter(
                           (p) =>
                             !p.vendu &&
                             String(p.joueurId) === String(joueurActuel.id)
                         );
-                        if (!miennes.length && !joueurActuel.droitAchat)
-                          return null;
+                        if (!miennes.length) return null;
                         return (
                           <div
                             style={{
@@ -14208,26 +14075,12 @@
                               marginBottom: "14px"
                             }}
                           >
-                            {miennes.length > 0 && (
-                              <div style={{ fontSize: "1.05rem" }}>
-                                🏺 Entre vos mains :{" "}
-                                <strong style={{ color: "#D7CCC8" }}>
-                                  {miennes.map((p) => p.objet).join(", ")}
-                                </strong>
-                              </div>
-                            )}
-                            {joueurActuel.droitAchat && (
-                              <div
-                                style={{
-                                  color: "#aaa",
-                                  fontSize: "0.85rem",
-                                  marginTop: miennes.length ? "6px" : 0
-                                }}
-                              >
-                                🎟️ Droit d'achat en poche — saisissez le code
-                                collé sous l'objet que vous venez d'acheter.
-                              </div>
-                            )}
+                            <div style={{ fontSize: "1.05rem" }}>
+                              🏺 Entre vos mains :{" "}
+                              <strong style={{ color: "#D7CCC8" }}>
+                                {miennes.map((p) => p.objet).join(", ")}
+                              </strong>
+                            </div>
                           </div>
                         );
                       })()}
@@ -20284,7 +20137,7 @@
 
                 {/* Remettre un papier en circulation : un code saisi par
                     erreur, une carte distribuée deux fois, une pièce qui a
-                    changé de main sans droit d'achat. */}
+                    changé de main sans passer par un personnage. */}
                 <div
                   style={{
                     background: "#2a2a2a",
@@ -20351,7 +20204,7 @@
                     versé n'est pas repris — utilisez le guichet libre
                     ci-dessus si le compte doit bouger. Pour l'étiquette d'un
                     objet, ça libère la pièce : le prochain qui tape son code
-                    la prend, sans droit d'achat.
+                    la prend.
                   </div>
                 </div>
               </div>
