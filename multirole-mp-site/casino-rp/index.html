@@ -6493,12 +6493,27 @@
             ajouts.length +
               " chèque" +
               (ajouts.length > 1 ? "s ajoutés" : " ajouté") +
-              ", montants compris.\n\n" +
+              ", montants compris." +
+              listeAjouts(ajouts) +
+              "\n\n" +
               "Un exemplaire chacun, puisqu'un objet ne se vend qu'une fois. " +
               "Lancez « Compléter la série », puis imprimez paquet par " +
               "paquet : chaque acteur repart avec ses six chèques."
           );
         };
+
+        /*
+         * Ce que l'installateur vient de remettre, nommé.
+         *
+         * « 1 chèque ajouté » ne dit pas lequel — et c'est justement ce
+         * qu'on veut savoir quand on en a supprimé un par mégarde et qu'on
+         * reclique pour le récupérer. Au-delà d'une dizaine, la liste
+         * n'apprend plus rien : c'est une première installation.
+         */
+        const listeAjouts = (ajouts) =>
+          ajouts.length <= 10
+            ? "\n\n" + ajouts.map((a) => "• " + a.nom).join("\n")
+            : "";
 
         const installerChequesSoiree = () => {
           const connus = {};
@@ -6530,7 +6545,9 @@
             ajouts.length +
               " chèque" +
               (ajouts.length > 1 ? "s ajoutés" : " ajouté") +
-              ".\n\n" +
+              "." +
+              listeAjouts(ajouts) +
+              "\n\n" +
               "Tous à 0 $ : réglez les montants avant la soirée. Vous pouvez " +
               "imprimer sans attendre, le montant n'est pas inscrit dans le " +
               "code."
