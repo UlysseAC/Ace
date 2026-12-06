@@ -33,6 +33,26 @@
    */
   const ABSENT = Symbol("absent");
 
+  /*
+   * Le null, emballé.
+   *
+   * La colonne « valeur » de la table etat est NOT NULL, et PostgREST
+   * traduit le null de JavaScript en NULL SQL. Remettre une clé à null —
+   * lever la pause, rendre le poste du bookmaker, annuler une course
+   * préparée, retirer le fond des chèques — était donc refusé par la base.
+   * L'écriture échouait dans la console, l'appareil qui l'avait demandée
+   * se mettait à jour tout seul, et tous les autres gardaient l'ancienne
+   * valeur : l'écran de la salle affichait « PARTIE EN PAUSE » pendant que
+   * l'admin annonçait « Soirée en cours ».
+   *
+   * On range donc le null dans une enveloppe que la base accepte, et on le
+   * déballe à la lecture. Les valeurs déjà en base ne changent pas.
+   */
+  const VIDE = { __vide: true };
+  const emballer = (v) => (v === null || v === undefined ? VIDE : v);
+  const deballer = (v) =>
+    v && typeof v === "object" && v.__vide === true ? null : v;
+
   const versTableau = (v) => {
     if (Array.isArray(v)) return v.filter(nonVide);
     if (v && typeof v === "object") return Object.values(v).filter(nonVide);
@@ -251,7 +271,7 @@
       .eq("cle", cle)
       .maybeSingle();
     if (error) return console.error("Lecture de " + cle + " :", error);
-    dernieres[cle] = data ? data.valeur : ABSENT;
+    dernieres[cle] = data ? deballer(data.valeur) : ABSENT;
     prevenir(cle);
   };
 
@@ -267,7 +287,8 @@
           if (!ligne || !ligne.cle) return;
           // Une ligne supprimée, c'est une absence ; une ligne dont la
           // valeur est null, c'est bien un null qu'il faut appliquer.
-          const valeur = msg.eventType === "DELETE" ? ABSENT : msg.new.valeur;
+          const valeur =
+            msg.eventType === "DELETE" ? ABSENT : deballer(msg.new.valeur);
           dernieres[ligne.cle] = valeur;
           if (echoDeNous("etat:" + ligne.cle, valeur)) return;
           prevenir(ligne.cle);
@@ -373,11 +394,17 @@
       if (!disponible) return;
       if (cle === "joueurs") return Sync.ecrireJoueurs([], valeur);
       enfilerPourCible("etat:" + cle, valeur, null, async (v) => {
-        envoyees["etat:" + cle] = JSON.stringify(v);
+        // L'écho se reconnaît sur la valeur telle que l'application la
+        // voit, donc déballée : c'est celle que le canal nous rendra.
+        envoyees["etat:" + cle] = JSON.stringify(v === undefined ? null : v);
         const { error } = await client
           .from("etat")
           .upsert(
-            { cle, valeur: v, modifie_le: new Date().toISOString() },
+            {
+              cle,
+              valeur: emballer(v),
+              modifie_le: new Date().toISOString()
+            },
             { onConflict: "cle" }
           );
         if (error) throw error;
