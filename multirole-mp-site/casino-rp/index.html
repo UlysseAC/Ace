@@ -4614,6 +4614,16 @@
           (course.phase === PHASES.TOP ||
             course.phase === PHASES.COURSE ||
             course.phase === PHASES.RESULTAT);
+        // Les pièces qu'un joueur tient en ce moment, par leur nom. Garder
+        // une pièce compte autant que la revendre : c'est ce que la borne
+        // annonce en la lui donnant.
+        const nomsEnMain = (j) =>
+          (porteursObjets || [])
+            .filter(
+              (p) => !p.vendu && String(p.joueurId) === String((j || {}).id)
+            )
+            .map((p) => p.objet);
+
         const soldesGeles = React.useRef(null);
         if (!surLaPiste) soldesGeles.current = null;
         else if (!soldesGeles.current) {
@@ -4624,32 +4634,61 @@
             (j) =>
               (pris[j.id] = {
                 solde: j.solde,
-                objets: [...(j.objetsTrouves || [])]
+                objets: [...(j.objetsTrouves || [])],
+                enMain: nomsEnMain(j)
               })
           );
           soldesGeles.current = pris;
         }
         // Un joueur créé pendant la course n'a pas de solde retenu : on prend
         // le sien, il n'a de toute façon aucun mouvement à montrer.
+        /*
+         * Les pièces d'un joueur, au classement.
+         *
+         * Celles qu'il a rapportées à un personnage, et celles qu'il tient
+         * encore : les deux comptent. Le joueur choisit de garder ou de
+         * vendre, et ce choix ne doit pas lui coûter sa place.
+         */
+        const avecSesPieces = (j, objets, enMain) => {
+          const noms = [...objets, ...enMain];
+          return { ...j, piecesNoms: noms, pieces: noms.length };
+        };
+
         const joueursClassement = soldesGeles.current
-          ? joueursActifs.map((j) =>
-              soldesGeles.current[j.id] === undefined
-                ? j
-                : {
-                    ...j,
-                    solde: soldesGeles.current[j.id].solde,
-                    objetsTrouves: soldesGeles.current[j.id].objets
-                  }
-            )
-          : joueursActifs;
+          ? joueursActifs.map((j) => {
+              const gele = soldesGeles.current[j.id];
+              // Un joueur créé pendant la course n'a rien de retenu.
+              if (gele === undefined)
+                return avecSesPieces(j, j.objetsTrouves || [], nomsEnMain(j));
+              return avecSesPieces(
+                { ...j, solde: gele.solde, objetsTrouves: gele.objets },
+                gele.objets,
+                gele.enMain
+              );
+            })
+          : joueursActifs.map((j) =>
+              avecSesPieces(j, j.objetsTrouves || [], nomsEnMain(j))
+            );
+
+        /*
+         * L'ordre du classement : un objet passe devant l'argent.
+         *
+         * Rapporter ou décrocher une pièce est l'affaire de la fin de
+         * soirée. Celui qui y arrive passe devant tous ceux qui n'en ont
+         * aucune, quel que soit leur compte. Entre deux joueurs à pièce,
+         * c'est l'argent qui tranche — comme entre deux joueurs sans pièce.
+         *
+         * En avoir deux ne vaut pas mieux qu'une : la règle est d'en avoir
+         * décroché une, le reste se joue à l'argent.
+         */
+        const parClassement = (a, b) =>
+          (b.pieces > 0) - (a.pieces > 0) || b.solde - a.solde;
 
         // Les rangs se comptent sur TOUS les joueurs, y compris ceux qui se
         // cachent au paradis fiscal. Leur ligne, elle, ne s'affiche pas : le
         // numéro manquant dit à la salle qu'il y a quelqu'un à cette place,
         // sans dire qui. Et personne d'autre ne change de numéro.
-        const classementActuel = [...joueursClassement].sort(
-          (a, b) => b.solde - a.solde
-        );
+        const classementActuel = [...joueursClassement].sort(parClassement);
         const classementAffiche = classementActuel
           .filter((j) => !j.paradisActif)
           .slice(0, configGlobale.limitTop);
@@ -4668,7 +4707,7 @@
         const rangsPrecedents = React.useRef(null);
         const rangsReels = {};
         [...joueursClassement]
-          .sort((a, b) => b.solde - a.solde)
+          .sort(parClassement)
           .forEach((j, i) => (rangsReels[j.id] = i));
         const empreinteRangs = Object.keys(rangsReels)
           .map((id) => id + ":" + rangsReels[id])
@@ -19131,16 +19170,16 @@
                         >
                           {/* Les objets de la fin. L'écran se regarde du fond
                               de la salle : un chiffre, pas une liste. */}
-                          {(j.objetsTrouves || []).length > 0 && (
+                          {j.pieces > 0 && (
                             <span
                               style={{
                                 color: "#FFD54F",
                                 fontWeight: "bold",
                                 whiteSpace: "nowrap"
                               }}
-                              title={(j.objetsTrouves || []).join(", ")}
+                              title={(j.piecesNoms || []).join(", ")}
                             >
-                              🏺 {(j.objetsTrouves || []).length}
+                              🏺 {j.pieces}
                             </span>
                           )}
                           <strong style={{ color: "#4CAF50" }}>
