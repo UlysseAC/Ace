@@ -45,13 +45,26 @@
    * valeur : l'écran de la salle affichait « PARTIE EN PAUSE » pendant que
    * l'admin annonçait « Soirée en cours ».
    *
-   * On range donc le null dans une enveloppe que la base accepte, et on le
-   * déballe à la lecture. Les valeurs déjà en base ne changent pas.
+   * On écrit donc « false » à la place du null, et on le relit comme un
+   * null. La base l'accepte — c'est un JSON valide, pas un NULL SQL.
+   *
+   * Pourquoi false, et pas un objet repère : false est FAUX en JavaScript.
+   * Un écran resté sur l'ancienne version, qui ne sait rien de tout ceci,
+   * lit « pause = false » et n'affiche aucune pause — exactement ce qu'il
+   * faut. Un objet repère, lui, serait vrai, et cet écran-là afficherait
+   * une pause perpétuelle. Il suffit donc de mettre à jour l'appareil qui
+   * lève la pause ; les autres suivent sans rien faire.
+   *
+   * La contrepartie : une clé dont la valeur serait un vrai « false » se
+   * relirait en null. Aucune des clés de la partie n'est un booléen nu —
+   * ce sont des objets, des listes, des nombres ou du texte — et le jour
+   * où il en faudrait un, il tiendra dans un objet comme les autres.
    */
-  const VIDE = { __vide: true };
-  const emballer = (v) => (v === null || v === undefined ? VIDE : v);
+  const emballer = (v) => (v === null || v === undefined ? false : v);
   const deballer = (v) =>
-    v && typeof v === "object" && v.__vide === true ? null : v;
+    v === false || (v && typeof v === "object" && v.__vide === true)
+      ? null
+      : v;
 
   const versTableau = (v) => {
     if (Array.isArray(v)) return v.filter(nonVide);
