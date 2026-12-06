@@ -3533,6 +3533,7 @@
         const [selectionBanquier, setSelectionBanquier] = React.useState([]);
         // Le formulaire de création d'article : local à l'appareil du
         // banquier, il n'a aucune raison de voyager jusqu'à la base.
+        const [codeGuichet, setCodeGuichet] = React.useState("");
         const [codeAReactiver, setCodeAReactiver] = React.useState("");
         const [articleNom, setArticleNom] = React.useState("");
         const [articlePrix, setArticlePrix] = React.useState("");
@@ -3884,9 +3885,33 @@
           paradisActif: j.paradisFiscal && j.finParadis > timeNow
         }));
         const joueursVisibles = joueursActifs.filter((j) => !j.paradisActif);
-        const joueurActuel = joueursActifs.find(
-          (j) => j.id === joueurConnecteId
-        );
+
+        // Le joueur du guichet. Calculé ici, avant tout le reste, parce que
+        // c'est lui qui reçoit les codes quand le banquier les saisit.
+        const idServiAuGuichet = joueurs.some(
+          (j) => String(j.id) === String(joueurBanquierId)
+        )
+          ? String(joueurBanquierId)
+          : String((joueurs[0] || {}).id || "");
+
+        /*
+         * À qui s'appliquent les codes.
+         *
+         * À la borne, au joueur connecté. Au guichet, au joueur servi : le
+         * banquier saisit le papier à sa place, et tout doit se passer comme
+         * si le joueur l'avait tapé lui-même — mêmes refus, même Fontaine de
+         * Jouvence, même trace dans l'historique.
+         *
+         * Les deux écrans ne s'affichent jamais ensemble, donc rien d'autre
+         * ne change de cible au passage.
+         */
+        const joueurActuel =
+          (interfaceActive === "banquier"
+            ? joueursActifs.find(
+                (j) => String(j.id) === String(idServiAuGuichet)
+              )
+            : null) ||
+          joueursActifs.find((j) => j.id === joueurConnecteId);
 
         // ================= LOGIQUE EXPORT CSV (STYLE EXCEL) =================
         // Reproduit la feuille de suivi : une ligne par élément, une colonne
@@ -7521,12 +7546,6 @@
          */
         // Le compte servi au guichet : celui que le banquier a choisi, ou le
         // premier de la table tant qu'il n'a touché à rien.
-        const idServiAuGuichet = joueurs.some(
-          (j) => String(j.id) === String(joueurBanquierId)
-        )
-          ? String(joueurBanquierId)
-          : String((joueurs[0] || {}).id || "");
-
         const idServiAuCroupier = joueurs.some(
           (j) => String(j.id) === String(joueurCroupierId)
         )
@@ -7911,6 +7930,32 @@
           setSelectionBanquier([...selectionBanquier, article]);
           setArticleNom("");
           setArticlePrix("");
+        };
+
+        /*
+         * Saisir un code au comptoir.
+         *
+         * Le joueur arrive avec son papier ; plutôt que de l'envoyer faire
+         * la queue à une borne, le banquier le saisit pour lui. Le code part
+         * dans la même moulinette que celui tapé à la borne : c'est
+         * `joueurActuel` qui désigne, au guichet, le joueur servi.
+         *
+         * Donc exactement les mêmes règles — un code mort reste mort, le
+         * piège mord, la Fontaine de Jouvence majore, l'objet change de
+         * porteur — et la même ligne d'historique.
+         */
+        const saisirCodeAuGuichet = () => {
+          const code = String(codeGuichet || "").trim();
+          if (!code) {
+            alert("Saisissez le code du papier présenté.");
+            return;
+          }
+          if (!joueurActuel) {
+            alert("Aucun joueur au guichet : la partie n'a aucun compte.");
+            return;
+          }
+          validerCode(code);
+          setCodeGuichet("");
         };
 
         /*
@@ -19206,6 +19251,79 @@
                       </option>
                     ))}
                   </select>
+                </div>
+
+                {/* Le papier présenté au comptoir : le banquier le saisit
+                    pour le joueur, au lieu de l'envoyer à une borne. */}
+                <div
+                  style={{
+                    background: "#2a2a2a",
+                    border: "1px solid #555",
+                    borderRadius: "8px",
+                    padding: "15px"
+                  }}
+                >
+                  <div style={{ fontWeight: "bold", marginBottom: "8px" }}>
+                    ⌨️ Saisir un code pour{" "}
+                    <span style={{ color: "#FF9800" }}>
+                      {(joueurActuel || {}).nom || "—"}
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "10px",
+                      flexWrap: "wrap",
+                      alignItems: "center"
+                    }}
+                  >
+                    <input
+                      type="text"
+                      value={codeGuichet}
+                      onChange={(e) => setCodeGuichet(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saisirCodeAuGuichet();
+                      }}
+                      placeholder="Code du chèque ou de la carte"
+                      aria-label="Code présenté au guichet"
+                      style={{
+                        flex: "3 1 220px",
+                        minWidth: 0,
+                        padding: "12px",
+                        background: "#333",
+                        color: "#fff",
+                        border: "1px solid #555",
+                        borderRadius: "6px",
+                        fontSize: "1.1rem"
+                      }}
+                    />
+                    <button
+                      onClick={saisirCodeAuGuichet}
+                      style={{
+                        padding: "12px 18px",
+                        background: "#4CAF50",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: "6px",
+                        fontWeight: "bold",
+                        cursor: "pointer",
+                        whiteSpace: "nowrap"
+                      }}
+                    >
+                      ✓ Valider le code
+                    </button>
+                  </div>
+                  <div
+                    style={{
+                      color: "#777",
+                      fontSize: "0.76rem",
+                      marginTop: "8px"
+                    }}
+                  >
+                    Comme à la borne, et pour le joueur sélectionné ci-dessus :
+                    mêmes refus, même Fontaine de Jouvence, même trace dans
+                    son historique. Les cartes entrent dans son deck.
+                  </div>
                 </div>
 
                 <div>
