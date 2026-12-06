@@ -9930,6 +9930,45 @@
           );
         }
 
+        /*
+         * Forcer la mise à jour du site.
+         *
+         * Une tablette lancée depuis l'écran d'accueil n'a ni barre
+         * d'adresse ni bouton recharger : le site s'y ouvre en plein écran.
+         * Quand le serveur a une version plus récente, il n'y a donc aucun
+         * geste évident pour aller la chercher, et une tablette peut rester
+         * une soirée entière sur l'ancienne.
+         *
+         * `cache: "reload"` redemande chaque fichier au serveur en ignorant
+         * le cache ET y range la réponse fraîche. Le rechargement qui suit
+         * tombe donc sur la nouvelle version. Les données de la partie ne
+         * bougent pas : elles vivent dans la base, pas dans la page.
+         */
+        const forcerMiseAJour = async () => {
+          if (
+            !window.confirm(
+              "Recharger le site depuis le serveur ?\n\n" +
+                "La partie n'est pas touchée : soldes, cartes et codes " +
+                "vivent dans la base."
+            )
+          )
+            return;
+          const fichiers = [
+            "index.html",
+            "style.css",
+            "sync.js",
+            "supabase-config.js"
+          ];
+          // Un fichier qui ne répond pas ne doit pas bloquer les autres :
+          // on recharge quand même, au pire on reste sur place.
+          await Promise.all(
+            fichiers.map((f) =>
+              fetch(f, { cache: "reload" }).catch(() => null)
+            )
+          );
+          window.location.reload();
+        };
+
         // --- 2. INTERFACE ADMIN ---
         if (interfaceActive === "admin") {
           return (
@@ -9962,6 +10001,21 @@
                     }}
                   >
                     🗄️ Voir la base de données
+                  </button>
+                  <button
+                    onClick={forcerMiseAJour}
+                    title="Va rechercher la dernière version du site sur le serveur"
+                    style={{
+                      padding: "10px 18px",
+                      background: "#455A64",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: "6px",
+                      fontWeight: "bold",
+                      cursor: "pointer"
+                    }}
+                  >
+                    🔄 Mettre à jour le site
                   </button>
                   <button
                     onClick={() => setInterfaceActive("adminCartes")}
