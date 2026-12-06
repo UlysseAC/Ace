@@ -4651,7 +4651,8 @@
          * partout ailleurs, bornes comprises.
          */
         const surLaPiste =
-          interfaceActive === "affichage" &&
+          (interfaceActive === "affichage" ||
+            interfaceActive === "affichageCalme") &&
           course.active &&
           (course.phase === PHASES.TOP ||
             course.phase === PHASES.COURSE ||
@@ -9209,6 +9210,11 @@
                         cle: "affichage",
                         libelle: "📺 Écran d'affichage",
                         couleur: "#2196F3"
+                      },
+                      {
+                        cle: "affichageCalme",
+                        libelle: "📺 Écran sans les courses",
+                        couleur: "#1565C0"
                       }
                     ]
                   },
@@ -18811,8 +18817,24 @@
         }
 
         // 5. ÉCRAN D'AFFICHAGE
-        if (interfaceActive === "affichage") {
-          const courseAuTableau = surLaPiste;
+        /*
+         * Deux écrans de salle, un seul rendu.
+         *
+         * Le second montre la même chose — classement, contrôles fiscaux,
+         * historique — mais la course ne le prend jamais en entier. On le
+         * pose là où la piste n'a rien à faire, et on garde les yeux sur le
+         * tableau pendant que l'autre écran s'emballe.
+         *
+         * Le classement se fige quand même pendant la course, comme sur le
+         * premier : deux écrans côte à côte qui ne diraient pas la même
+         * chose seraient pires que pas de second écran du tout.
+         */
+        if (
+          interfaceActive === "affichage" ||
+          interfaceActive === "affichageCalme"
+        ) {
+          const sansCourses = interfaceActive === "affichageCalme";
+          const courseAuTableau = surLaPiste && !sansCourses;
           const vainqueur =
             course.phase === PHASES.RESULTAT ? chevalGagnant(course.numero) : null;
 
@@ -18836,7 +18858,8 @@
                 {boutonPleinEcran()}
               </div>
               {/* Décompte discret, dans un coin, seulement à l'approche. */}
-              {course.active &&
+              {!sansCourses &&
+                course.active &&
                 !!soireeDebut &&
                 course.phase === PHASES.ANNONCE && (
                   <div
