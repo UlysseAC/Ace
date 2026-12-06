@@ -3610,28 +3610,29 @@
         const [chequesImprimerie, setChequesImprimerie] = React.useState([]);
 
         /*
-         * La planche, découpée en feuilles dans le document lui-même.
+         * La planche, en rangées de deux.
          *
          * Les chèques étaient une seule grille CSS, et on laissait le
          * navigateur décider où couper. Safari coupe au milieu d'un chèque :
          * la moitié haute en bas d'une page, la moitié basse en haut de la
-         * suivante — et le compte de pages explose, puisque chaque feuille
-         * en porte sept au lieu de dix.
+         * suivante. Il ignore « break-inside: avoid » sur un enfant de
+         * grille — et sur un enfant de flex, essayé ensuite, tout autant.
          *
-         * On groupe donc les papiers par feuille, et chaque feuille force
-         * la coupure après elle. Le navigateur n'a plus rien à décider.
+         * Ce qu'il respecte, c'est la forme classique : un bloc. Chaque
+         * rangée de deux chèques en est un, et c'est lui qui porte la
+         * consigne de ne pas être coupé. On ne force plus aucune page : le
+         * navigateur empile les rangées jusqu'au bas de la feuille et passe
+         * à la suivante. Il en mettra sept par page, ou cinq s'il garde de
+         * la place pour ses en-têtes — mais jamais une moitié de chèque.
          *
-         * Quatorze par feuille : deux colonnes de sept chèques de 36 mm.
-         * Ils étaient à 56, hauts et vides — on en tire maintenant un tiers
-         * de pages en moins. Pas plus serré pour autant : à 30 mm la ligne
-         * « Code » se fait rogner, et un chèque sans son code ne vaut rien.
+         * Les chèques font 36 mm. Ils étaient à 56, hauts et vides : un
+         * tiers de pages en moins. Pas plus serré pour autant — à 30 mm, la
+         * ligne « Code » se fait rogner, et un chèque sans code ne vaut
+         * rien.
          */
-        const PAR_FEUILLE = 14;
-        const feuillesImprimerie = [];
-        for (let i = 0; i < chequesImprimerie.length; i += PAR_FEUILLE)
-          feuillesImprimerie.push(
-            chequesImprimerie.slice(i, i + PAR_FEUILLE)
-          );
+        const rangsImprimerie = [];
+        for (let i = 0; i < chequesImprimerie.length; i += 2)
+          rangsImprimerie.push(chequesImprimerie.slice(i, i + 2));
 
         /*
          * Le chemin jusqu'à la planche, pour l'impression.
@@ -12703,18 +12704,18 @@
                     </div>
                   )}
 
-                  {/* Une feuille par groupe de dix. Dans chacune, les
-                      chèques se touchent : chacun porte ses quatre bords et
-                      se chevauche de 2 px avec ses voisins (voir
-                      .cheque-a-decouper dans style.css), les deux bordures
-                      tombent l'une sur l'autre et ne font qu'un seul trait
-                      à couper. */}
+                  {/* Une rangée de deux par bloc : c'est elle qui refuse
+                      d'être coupée en deux pages. Les chèques se touchent —
+                      chacun porte ses quatre bords et se chevauche de 2 px
+                      avec ses voisins (voir .cheque-a-decouper dans
+                      style.css), les deux bordures tombent l'une sur
+                      l'autre et ne font qu'un seul trait à couper. */}
                   <div id="printable-area" style={{ marginTop: "20px" }}>
-                    {feuillesImprimerie.map((feuille, nFeuille) => (
-                      <div key={nFeuille} className="page-cheques">
-                    {feuille.map((ch, i) => (
+                    {rangsImprimerie.map((rang, nRang) => (
+                      <div key={nRang} className="rang-cheques">
+                    {rang.map((ch, i) => (
                       <div
-                        key={nFeuille * PAR_FEUILLE + i}
+                        key={nRang * 2 + i}
                         className="cheque-a-decouper"
                         style={{
                           position: "relative",
