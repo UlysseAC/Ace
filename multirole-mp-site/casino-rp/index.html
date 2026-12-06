@@ -8107,6 +8107,48 @@
         };
 
         /*
+         * Retirer un objet du compte d'un joueur.
+         *
+         * Un acteur se trompe de chèque, un joueur encaisse un objet qui
+         * n'est pas le sien, et le voilà premier au classement : une pièce
+         * passe devant l'argent. Le guichet savait libérer une pièce encore
+         * en main, mais rien ne reprenait un objet déjà porté au compte.
+         *
+         * L'argent déjà versé n'est pas repris : le chèque a payé ce que sa
+         * mission valait, et c'est au guichet libre de corriger si le
+         * compte doit bouger. Les deux gestes restent séparés.
+         */
+        const retirerObjetRapporte = (joueurId, objet) => {
+          const j0 = joueurs.find((j) => String(j.id) === String(joueurId));
+          if (!j0) return;
+          if (
+            !window.confirm(
+              `Retirer « ${objet} » du compte de ${j0.nom} ?\n\n` +
+                "Il perd la pièce au classement. L'argent déjà versé n'est " +
+                "pas repris : servez-vous du guichet libre si le compte " +
+                "doit bouger."
+            )
+          )
+            return;
+          setJoueurs((prev) =>
+            prev.map((j) =>
+              String(j.id) === String(joueurId)
+                ? {
+                    ...j,
+                    objetsTrouves: (j.objetsTrouves || []).filter(
+                      (o) => String(o) !== String(objet)
+                    ),
+                    historique: [
+                      `Objet retiré du compte : ${objet}`,
+                      ...j.historique
+                    ]
+                  }
+                : j
+            )
+          );
+        };
+
+        /*
          * Rendre un papier à nouveau valide.
          *
          * Un code servi est mort pour la soirée, et c'est ce qui empêche une
@@ -19699,6 +19741,111 @@
                     son historique. Les cartes entrent dans son deck.
                   </div>
                 </div>
+
+                {/* Les objets du joueur servi, et de quoi les lui retirer :
+                    un acteur se trompe de chèque, et le voilà premier au
+                    classement. */}
+                {(() => {
+                  const jO = joueurs.find(
+                    (j) => String(j.id) === String(idServiAuGuichet)
+                  );
+                  if (!jO) return null;
+                  const rapportes = (jO.objetsTrouves || []).map((o) => ({
+                    nom: o,
+                    rapporte: true
+                  }));
+                  const tenus = nomsEnMain(jO).map((o) => ({
+                    nom: o,
+                    rapporte: false
+                  }));
+                  const tout = [...rapportes, ...tenus];
+                  if (!tout.length) return null;
+                  return (
+                    <div
+                      style={{
+                        background: "#2a2a2a",
+                        border: "1px solid #8D6E63",
+                        borderRadius: "8px",
+                        padding: "15px"
+                      }}
+                    >
+                      <div
+                        style={{ fontWeight: "bold", marginBottom: "8px" }}
+                      >
+                        🏺 Objets de {jO.nom}
+                      </div>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: "8px"
+                        }}
+                      >
+                        {tout.map((o, i) => (
+                          <div
+                            key={o.nom + i}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "8px",
+                              background: "#1a1a1a",
+                              border: "1px solid #555",
+                              borderRadius: "6px",
+                              padding: "6px 8px 6px 12px"
+                            }}
+                          >
+                            <span>
+                              {o.nom}
+                              <span
+                                style={{
+                                  color: "#888",
+                                  fontSize: "0.78rem",
+                                  marginLeft: "6px"
+                                }}
+                              >
+                                {o.rapporte ? "rapporté" : "en main"}
+                              </span>
+                            </span>
+                            <button
+                              onClick={() =>
+                                o.rapporte
+                                  ? retirerObjetRapporte(jO.id, o.nom)
+                                  : libererObjet(o.nom)
+                              }
+                              title={
+                                o.rapporte
+                                  ? "Retirer du compte"
+                                  : "Libérer la pièce"
+                              }
+                              style={{
+                                padding: "4px 10px",
+                                background: "transparent",
+                                color: "#E57373",
+                                border: "1px solid #5d2a2a",
+                                borderRadius: "4px",
+                                cursor: "pointer"
+                              }}
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      <div
+                        style={{
+                          color: "#777",
+                          fontSize: "0.76rem",
+                          marginTop: "8px"
+                        }}
+                      >
+                        « Rapporté » compte au classement : ✕ le retire du
+                        compte. « En main » signifie qu'il tient encore la
+                        pièce : ✕ la libère, et le prochain qui saisit son
+                        code la prend. L'argent déjà versé n'est pas repris.
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div>
                   <input
