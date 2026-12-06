@@ -75,13 +75,12 @@ body {
    ciseau sépare les deux chèques. Chacun restant complet, la première ligne
    d'une nouvelle page a bien un trait en haut, ce qu'une bordure portée par
    le conteneur ne donnait pas. */
-/* Une feuille de quatorze : deux colonnes de sept. Le découpage en pages
-   est fait dans le document (voir feuillesImprimerie), pas laissé au
-   navigateur — Safari coupait au milieu d'un chèque. */
-.page-cheques {
+/* Une rangée de deux chèques. C'est un bloc, et c'est voulu : Safari
+   ignore « break-inside: avoid » sur un enfant de grille comme de flex,
+   mais le respecte sur un bloc. La rangée refuse donc d'être coupée, et
+   le navigateur empile ce qu'il peut par page. */
+.rang-cheques {
   display: flex;
-  flex-wrap: wrap;
-  align-content: flex-start;
 }
 
 .cheque-a-decouper {
@@ -149,18 +148,14 @@ body {
     color: black;
   }
 
-  /* Chaque feuille force la coupure après elle : le navigateur ne choisit
-     plus rien. Jamais après la dernière, sinon l'imprimante sort une page
-     blanche. */
-  .page-cheques {
-    break-after: page;
-    page-break-after: always;
+  /* La rangée ne se coupe pas. On ne force aucune page : le navigateur
+     empile les rangées jusqu'au bas de la feuille, et passe à la suivante
+     quand la prochaine ne tient plus. Sept par page, ou cinq s'il se
+     réserve de la place pour ses en-têtes — mais jamais une moitié de
+     chèque. */
+  .rang-cheques {
     break-inside: avoid;
-  }
-
-  .page-cheques:last-child {
-    break-after: auto;
-    page-break-after: auto;
+    page-break-inside: avoid;
   }
 
   /* La hauteur est en millimètres, pas en pixels : c'est elle qui fait les
