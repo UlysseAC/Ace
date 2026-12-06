@@ -100,15 +100,23 @@ body {
      en position absolue n'est pas découpé proprement en pages, et le
      navigateur ignore alors la consigne de ne pas trancher les chèques.
      On masque donc tout le reste au lieu de sortir la planche du flux :
-     seuls la planche, son contenu et ses parents survivent. */
-  body *:not(:has(#printable-area)):not(#printable-area):not(#printable-area *) {
+     seuls la planche, son contenu et ses parents survivent.
+
+     Les parents portent la classe « chemin-impression », posée par le
+     script dès que la planche apparaît. À chaque étage du chemin, on cache
+     les frères — leurs descendants partent avec eux.
+
+     C'était auparavant un :has(#printable-area) posé à chacun des six
+     mille éléments de l'admin, et surtout muet dans un navigateur qui ne
+     connaît pas :has() : on imprimait alors l'interface entière. La règle
+     ne regarde plus que les enfants directs d'une dizaine d'éléments. */
+  .chemin-impression > *:not(.chemin-impression):not(#printable-area) {
     display: none !important;
   }
 
   /* Les parents ne servent plus qu'à porter la planche : on efface leurs
      marges et leurs largeurs, pour que la feuille soit utilisée en entier. */
-  body:has(#printable-area),
-  body *:has(#printable-area) {
+  .chemin-impression {
     display: block !important;
     position: static !important;
     float: none !important;

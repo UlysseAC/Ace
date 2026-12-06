@@ -3610,6 +3610,29 @@
         const [chequesImprimerie, setChequesImprimerie] = React.useState([]);
 
         /*
+         * Le chemin jusqu'à la planche, pour l'impression.
+         *
+         * La feuille de styles doit cacher toute la page sauf la planche et
+         * ses parents. Elle les reconnaissait avec :has(#printable-area) :
+         * une question posée à chacun des six mille éléments de l'admin, et
+         * restée sans réponse dans un navigateur qui ne connaît pas :has()
+         * — on imprimait alors l'interface entière.
+         *
+         * On marque donc les parents nous-mêmes, après chaque rendu. La
+         * règle n'a plus qu'une classe à regarder, et elle marche partout.
+         */
+        React.useEffect(() => {
+          const marque = "chemin-impression";
+          document
+            .querySelectorAll("." + marque)
+            .forEach((n) => n.classList.remove(marque));
+          const zone = document.getElementById("printable-area");
+          if (!zone) return;
+          for (let n = zone.parentElement; n; n = n.parentElement)
+            n.classList.add(marque);
+        });
+
+        /*
          * La série des chèques.
          *
          * Les cartes ont leurs codes écrits dans la source : elles sont
