@@ -3587,7 +3587,10 @@
         ]);
 
         // États Imprimerie (PDF)
-        const [imprMissionId, setImprMissionId] = React.useState(1);
+        // Les missions cochées pour l'impression. Une planche peut en
+        // porter plusieurs : on imprime rarement une mission toute seule,
+        // et relancer le navigateur douze fois de suite est une corvée.
+        const [missionsImpr, setMissionsImpr] = React.useState([]);
         const [imprCarteId, setImprCarteId] = React.useState("");
         // Ce que la table des codes montre : tout, ou seulement ce qui vaut
         // encore quelque chose.
@@ -6560,32 +6563,63 @@
           (m) => nombreSur(m.montant, 0) <= 0
         );
 
+        /*
+         * La planche des chèques de mission.
+         *
+         * Dans l'ordre des missions cochées, mission par mission : la pile
+         * sort déjà triée, on la coupe et chaque tas part chez son acteur.
+         *
+         * Une mission sans code n'arrête pas l'impression — elle est mise
+         * de côté et nommée à la fin. Tout refuser parce qu'une mission sur
+         * douze n'a pas encore ses codes ferait perdre les onze autres.
+         */
         const genererChequesPdf = () => {
-          const mObj =
-            missions.find((m) => m.id === Number(imprMissionId)) || missions[0];
-          if (!mObj) return;
-          const aImprimer = (serieCheques || []).filter(
-            (c) => String(c.missionId) === String(mObj.id)
+          const choisies = (missions || []).filter((m) =>
+            missionsImpr.some((id) => String(id) === String(m.id))
           );
-          if (!aImprimer.length) {
+          if (!choisies.length) {
+            alert("Cochez au moins une mission à imprimer.");
+            return;
+          }
+          const planche = [];
+          const sansCodes = [];
+          choisies.forEach((m) => {
+            const codes = (serieCheques || []).filter(
+              (c) => String(c.missionId) === String(m.id)
+            );
+            if (!codes.length) {
+              sansCodes.push(m.nom);
+              return;
+            }
+            codes.forEach((c) =>
+              planche.push({
+                genre: "mission",
+                hash: "CHQ_" + c.code,
+                code: String(c.code),
+                nom: m.nom,
+                montant: m.montant
+              })
+            );
+          });
+          if (!planche.length) {
             alert(
-              "« " +
-                mObj.nom +
-                " » n'a pas encore de codes.\n\n" +
-                "Créez la série des chèques juste en dessous, puis revenez " +
-                "imprimer."
+              "Aucune des missions cochées n'a de codes.\n\n" +
+                "« Compléter la série », juste en dessous, leur en donne."
             );
             return;
           }
-          setChequesImprimerie(
-            aImprimer.map((c) => ({
-              genre: "mission",
-              hash: "CHQ_" + c.code,
-              code: String(c.code),
-              nom: mObj.nom,
-              montant: mObj.montant
-            }))
-          );
+          setChequesImprimerie(planche);
+          if (sansCodes.length) {
+            alert(
+              sansCodes.length +
+                (sansCodes.length > 1
+                  ? " missions n'ont pas de codes et ne sont pas sur la planche :"
+                  : " mission n'a pas de codes et n'est pas sur la planche :") +
+                "\n\n" +
+                sansCodes.map((n) => "• " + n).join("\n") +
+                "\n\n« Compléter la série » leur en donne."
+            );
+          }
         };
 
         /*
@@ -11895,6 +11929,141 @@
                   <h3 style={{ color: "#2196F3", margin: "0 0 15px 0" }}>
                     🖨️ Imprimerie & PDF (Table 3)
                   </h3>
+                  {/* Les missions à imprimer : on en coche autant qu'on
+                      veut, et la planche les sort dans cet ordre, mission
+                      par mission. Une mission sans code reste cochable —
+                      elle est simplement laissée de côté, et nommée. */}
+                  <div style={{ marginBottom: "14px" }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "baseline",
+                        gap: "10px",
+                        flexWrap: "wrap",
+                        marginBottom: "6px"
+                      }}
+                    >
+                      <label style={{ fontWeight: "bold" }}>
+                        Missions à imprimer — {missionsImpr.length} cochée
+                        {missionsImpr.length > 1 ? "s" : ""}
+                      </label>
+                      <button
+                        onClick={() =>
+                          setMissionsImpr(
+                            (missions || [])
+                              .filter((m) => codesDeLaMission(m.id) > 0)
+                              .map((m) => String(m.id))
+                          )
+                        }
+                        style={{
+                          background: "transparent",
+                          color: "#81C784",
+                          border: "1px solid #33691E",
+                          borderRadius: "4px",
+                          padding: "3px 10px",
+                          fontSize: "0.78rem",
+                          cursor: "pointer"
+                        }}
+                      >
+                        Toutes celles qui ont des codes
+                      </button>
+                      <button
+                        onClick={() => setMissionsImpr([])}
+                        style={{
+                          background: "transparent",
+                          color: "#aaa",
+                          border: "1px solid #555",
+                          borderRadius: "4px",
+                          padding: "3px 10px",
+                          fontSize: "0.78rem",
+                          cursor: "pointer"
+                        }}
+                      >
+                        Aucune
+                      </button>
+                    </div>
+                    <div
+                      style={{
+                        maxHeight: "220px",
+                        overflowY: "auto",
+                        border: "1px solid #444",
+                        borderRadius: "6px",
+                        background: "#1a1a1a",
+                        padding: "6px"
+                      }}
+                    >
+                      {(missions || []).length === 0 ? (
+                        <div style={{ color: "#777", padding: "6px" }}>
+                          Aucune mission dans la partie.
+                        </div>
+                      ) : (
+                        missions.map((m) => {
+                          const combien = codesDeLaMission(m.id);
+                          const coche = missionsImpr.some(
+                            (id) => String(id) === String(m.id)
+                          );
+                          return (
+                            <label
+                              key={m.id}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "8px",
+                                padding: "4px 6px",
+                                borderRadius: "4px",
+                                cursor: "pointer",
+                                background: coche ? "#263238" : "transparent"
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={coche}
+                                onChange={() =>
+                                  setMissionsImpr((prec) =>
+                                    coche
+                                      ? prec.filter(
+                                          (id) => String(id) !== String(m.id)
+                                        )
+                                      : [...prec, String(m.id)]
+                                  )
+                                }
+                              />
+                              <span
+                                style={{
+                                  flex: 1,
+                                  minWidth: 0,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap"
+                                }}
+                              >
+                                {m.nom}
+                              </span>
+                              <span
+                                style={{ color: "#888", whiteSpace: "nowrap" }}
+                              >
+                                {m.montant}$
+                              </span>
+                              <span
+                                style={{
+                                  color: combien ? "#81C784" : "#E57373",
+                                  whiteSpace: "nowrap",
+                                  fontSize: "0.78rem",
+                                  width: "92px",
+                                  textAlign: "right"
+                                }}
+                              >
+                                {combien
+                                  ? combien + " chèque" + (combien > 1 ? "s" : "")
+                                  : "pas de code"}
+                              </span>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+
                   <div
                     style={{
                       display: "flex",
@@ -11902,21 +12071,6 @@
                       alignItems: "flex-end"
                     }}
                   >
-                    <div style={{ flex: 2 }}>
-                      <label>Mission :</label>
-                      <select
-                        value={imprMissionId}
-                        onChange={(e) => setImprMissionId(e.target.value)}
-                        style={{ width: "100%", padding: "8px" }}
-                      >
-                        {missions.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.nom} ({m.montant}$) — {codesDeLaMission(m.id)}{" "}
-                            chèque{codesDeLaMission(m.id) > 1 ? "s" : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
                     <div style={{ flex: 2 }}>
                       <label>Fond des chèques (optionnel) :</label>
                       <input
@@ -11946,7 +12100,7 @@
                         cursor: "pointer"
                       }}
                     >
-                      Imprimer les chèques
+                      🖨️ Imprimer la sélection
                     </button>
                   </div>
                   <div
@@ -11956,10 +12110,11 @@
                       marginTop: "6px"
                     }}
                   >
-                    La planche sort tous les codes que la série a donnés à
-                    cette mission — ni plus, ni moins. Ce sont toujours les
-                    mêmes : les feuilles d'une soirée resservent à la
-                    suivante.
+                    La planche sort tous les codes que la série a donnés
+                    aux missions cochées — ni plus, ni moins — groupés
+                    mission par mission, dans l'ordre de la liste : la pile
+                    sort déjà triée. Ce sont toujours les mêmes codes : les
+                    feuilles d'une soirée resservent à la suivante.
                   </div>
 
                   {/* Les cartes ont leurs propres codes : un par carte, à
