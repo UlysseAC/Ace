@@ -3610,6 +3610,25 @@
         const [chequesImprimerie, setChequesImprimerie] = React.useState([]);
 
         /*
+         * La planche, découpée en feuilles dans le document lui-même.
+         *
+         * Les chèques étaient une seule grille CSS, et on laissait le
+         * navigateur décider où couper. Safari coupe au milieu d'un chèque :
+         * la moitié haute en bas d'une page, la moitié basse en haut de la
+         * suivante — et le compte de pages explose, puisque chaque feuille
+         * en porte sept au lieu de dix.
+         *
+         * On groupe donc dix papiers par feuille, et chaque feuille force
+         * la coupure après elle. Le navigateur n'a plus rien à décider.
+         */
+        const PAR_FEUILLE = 10;
+        const feuillesImprimerie = [];
+        for (let i = 0; i < chequesImprimerie.length; i += PAR_FEUILLE)
+          feuillesImprimerie.push(
+            chequesImprimerie.slice(i, i + PAR_FEUILLE)
+          );
+
+        /*
          * Le chemin jusqu'à la planche, pour l'impression.
          *
          * La feuille de styles doit cacher toute la page sauf la planche et
@@ -4561,11 +4580,24 @@
           const t = setInterval(() => setHorloge(Date.now()), 1000);
           return () => clearInterval(t);
         }, []);
+        /*
+         * Une pause ne vaut que sur une soirée démarrée.
+         *
+         * Sans soirée, c'est le reste d'une partie précédente — et il ne
+         * restait aucun moyen de l'éteindre, puisque « Reprendre »
+         * n'apparaît que soirée lancée. Le bandeau annonçait donc une pause
+         * de huit heures sous un « Soirée non démarrée », et, bien pire,
+         * l'horloge du jeu restait figée sur l'instant où l'on avait appuyé
+         * la veille : temps de garde des cartes, paradis fiscal, tout
+         * lisait une heure morte.
+         */
+        const enPause = !!pauseSoiree && !!soireeDebut;
+
         // En pause, l'heure du jeu se fige à l'instant où l'on a appuyé :
         // courses, blocs, échéances de projets, durée du paradis fiscal et
         // temps de garde des cartes s'arrêtent tous d'un coup, puisqu'ils
         // lisent tous cette horloge-là.
-        const maintenant = pauseSoiree
+        const maintenant = enPause
           ? nombreSur(pauseSoiree.depuis, horloge)
           : horloge;
 
@@ -10248,7 +10280,7 @@
                       // ressembler.
                       background: !soireeDebut
                         ? "#4CAF50"
-                        : pauseSoiree
+                        : enPause
                           ? "#8D6E63"
                           : "#455A64",
                       color: "#fff",
@@ -10267,7 +10299,7 @@
                     */}
                     {!soireeDebut
                       ? "▶️ Démarrer la soirée"
-                      : pauseSoiree
+                      : enPause
                         ? `⏸️ Soirée en pause — bloc ${blocInvest}`
                         : `⏱️ Soirée en cours — bloc ${blocInvest}`}
                   </button>
@@ -10300,7 +10332,7 @@
                 </div>
               </div>
 
-              {pauseSoiree && (
+              {enPause && (
                 <div
                   style={{
                     margin: "12px 0 0",
@@ -12652,25 +12684,18 @@
                     </div>
                   )}
 
-                  <div
-                    id="printable-area"
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "1fr 1fr",
-                      // Aucun espace : les chèques se touchent. Chacun porte
-                      // ses quatre bords, et se chevauche de 2 px avec ses
-                      // voisins (voir .cheque-a-decouper dans style.css) : les
-                      // deux bordures tombent l'une sur l'autre et ne font
-                      // qu'un seul trait à couper. Le conteneur, lui, n'a plus
-                      // de bordure — la sienne traînait dans l'espace resté
-                      // libre en bas de page et s'y faisait trancher.
-                      gap: 0,
-                      marginTop: "20px"
-                    }}
-                  >
-                    {chequesImprimerie.map((ch, i) => (
+                  {/* Une feuille par groupe de dix. Dans chacune, les
+                      chèques se touchent : chacun porte ses quatre bords et
+                      se chevauche de 2 px avec ses voisins (voir
+                      .cheque-a-decouper dans style.css), les deux bordures
+                      tombent l'une sur l'autre et ne font qu'un seul trait
+                      à couper. */}
+                  <div id="printable-area" style={{ marginTop: "20px" }}>
+                    {feuillesImprimerie.map((feuille, nFeuille) => (
+                      <div key={nFeuille} className="page-cheques">
+                    {feuille.map((ch, i) => (
                       <div
-                        key={i}
+                        key={nFeuille * PAR_FEUILLE + i}
                         className="cheque-a-decouper"
                         style={{
                           position: "relative",
@@ -13178,6 +13203,8 @@
                         </div>
                           </React.Fragment>
                         )}
+                      </div>
+                    ))}
                       </div>
                     ))}
                   </div>
@@ -19226,7 +19253,7 @@
                 </div>
               )}
 
-              {pauseSoiree && (
+              {enPause && (
                 <div
                   style={{
                     background: "#E65100",
