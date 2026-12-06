@@ -4367,6 +4367,12 @@
         // courses et expirer les paradis fiscaux dans le vide.
         const reprendreLaSoiree = () => {
           if (!pauseSoiree) return;
+          // Une pause qui ne compte pas ne se reprend pas : on la jette,
+          // sans toucher à une seule horloge.
+          if (!enPause) {
+            setPauseSoiree(null);
+            return;
+          }
           const ecart = Math.max(
             0,
             Date.now() - nombreSur(pauseSoiree.depuis, Date.now())
@@ -4596,7 +4602,15 @@
          * la veille : temps de garde des cartes, paradis fiscal, tout
          * lisait une heure morte.
          */
-        const enPause = !!pauseSoiree && !!soireeDebut;
+        const enPause =
+          !!pauseSoiree &&
+          !!soireeDebut &&
+          // Et elle ne peut pas avoir commencé avant la soirée : une pause
+          // posée la veille, restée en base, prétendrait durer depuis
+          // quatorze heures. « Reprendre » décalerait alors toutes les
+          // horloges d'autant, et la prochaine course tomberait le
+          // lendemain matin.
+          nombreSur(pauseSoiree.depuis, 0) >= soireeDebut;
 
         // En pause, l'heure du jeu se fige à l'instant où l'on a appuyé :
         // courses, blocs, échéances de projets, durée du paradis fiscal et
