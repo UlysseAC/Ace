@@ -4108,15 +4108,34 @@
           // partagée, ils n'ont pas à survivre à la connexion.
           setIdSaisi("");
           setCodeSaisi("");
+          // Et rien de ce que le joueur précédent a tapé (voir
+          // fermerSessionJoueur).
+          setCodeManuel("");
+          setCibleFiscaleSelectionnee("");
+          setDeFiscalSelectionne(1);
         };
 
-        // Ferme la session du joueur et efface toute trace de sa saisie :
-        // la borne suivante ne doit rien conserver de lui.
+        /*
+         * Ferme la session du joueur et efface toute trace de sa saisie.
+         *
+         * Le code de chèque restait dans la case : le joueur suivant
+         * trouvait celui du précédent déjà écrit, et n'avait qu'à appuyer
+         * sur ✓ pour l'encaisser, si son voisin l'avait tapé sans valider.
+         * La cible du contrôle fiscal restait choisie, elle aussi.
+         *
+         * Même ménage à l'entrée, dans connecterLeJoueur : la sortie n'est
+         * pas toujours un clic — la borne se referme toute seule au bout
+         * d'un moment, et une page rechargée en pleine soirée repart sans
+         * être passée par ici.
+         */
         const fermerSessionJoueur = React.useCallback(() => {
           setJoueurConnecteId(null);
           setSousMenuBanque("accueil");
           setIdSaisi("");
           setCodeSaisi("");
+          setCodeManuel("");
+          setCibleFiscaleSelectionnee("");
+          setDeFiscalSelectionne(1);
         }, []);
 
         // ================= DÉCONNEXION AUTOMATIQUE =================
