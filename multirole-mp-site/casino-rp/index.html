@@ -293,13 +293,26 @@
        * de loin se fait taper par quelqu'un qui n'a jamais touché la pièce.
        */
       const SERIE_OBJETS = [
-        { objet: "Ancienne monnaie", code: "1791" },
+        { objet: "Ancienne monnaie", code: "1791", feminin: true },
         { objet: "Collier en or", code: "1950" },
-        { objet: "Pierre précieuse", code: "2186" },
+        { objet: "Pierre précieuse", code: "2186", feminin: true },
         { objet: "Tableau", code: "3471" },
         { objet: "Chat porte-bonheur", code: "6991" },
         { objet: "Totem péruvien", code: "7468" }
       ];
+
+      /*
+       * L'accord des messages sur une pièce.
+       *
+       * On rapporte une ancienne monnaie, mais un tableau : sans le genre,
+       * la borne écrivait « Ancienne monnaie a déjà été rapporté » et
+       * proposait de « garder-le » un collier. Une mission marquée objet à
+       * la main n'est pas dans la liste : masculin par défaut.
+       */
+      const objetFeminin = (objet) =>
+        (SERIE_OBJETS.find((o) => o.objet === objet) || {}).feminin === true;
+      const accordObjet = (objet) => (objetFeminin(objet) ? "e" : "");
+      const pronomObjet = (objet) => (objetFeminin(objet) ? "la" : "le");
 
       /*
        * Les droits d'achat.
@@ -3588,7 +3601,11 @@
             const p = porteurDe(q.objetNom);
             return (
               `🏺 ${q.objetNom} — ` +
-              (!p ? "libre" : p.vendu ? `rapporté par ${p.nom}` : `chez ${p.nom}`)
+              (!p
+                ? "libre"
+                : p.vendu
+                  ? `rapporté${accordObjet(q.objetNom)} par ${p.nom}`
+                  : `chez ${p.nom}`)
             );
           }
           if (q.type === "Achat") return "🎟️ Droit d'achat";
@@ -6994,7 +7011,7 @@
               const ligne = porteurDe(quoi);
               if (ligne && ligne.vendu) {
                 alert(
-                  `« ${quoi} » a déjà été rapporté` +
+                  `« ${quoi} » a déjà été rapporté${accordObjet(quoi)}` +
                     (ligne.nom ? ` par ${ligne.nom}` : "") +
                     ".\n\nLa pièce est sortie du jeu."
                 );
@@ -7327,7 +7344,7 @@
             const ligne = porteurDe(quoi);
             if (ligne && ligne.vendu) {
               alert(
-                `« ${quoi} » a déjà été rapporté` +
+                `« ${quoi} » a déjà été rapporté${accordObjet(quoi)}` +
                   (ligne.nom ? ` par ${ligne.nom}` : "") +
                   ".\n\nLa pièce est sortie du jeu."
               );
@@ -7370,8 +7387,10 @@
             setCodeManuel("");
             alert(
               `« ${quoi} » est à vous.\n\n` +
-                "Rapportez-le au bon personnage : c'est lui qui paie le " +
-                "mieux. Gardez la pièce — on peut vous la racheter."
+                `Gardez-${pronomObjet(quoi)} avec vous ou vendez-${pronomObjet(
+                  quoi
+                )}. Le joueur qui gagne est celui qui a réussi à obtenir ` +
+                "un objet et qui a le plus d'argent."
             );
             return;
           }
@@ -8025,7 +8044,9 @@
             if (
               !window.confirm(
                 `« ${q.objetNom} » est ` +
-                  (p.vendu ? `rapporté par ${p.nom}` : `chez ${p.nom}`) +
+                  (p.vendu
+                    ? `rapporté${accordObjet(q.objetNom)} par ${p.nom}`
+                    : `chez ${p.nom}`) +
                   ".\n\nLe libérer ? Le prochain joueur qui saisira son " +
                   "code le prendra, sans droit d'achat."
               )
@@ -12318,7 +12339,7 @@
                           const etat = !p
                             ? "libre"
                             : p.vendu
-                              ? `rapporté par ${p.nom}`
+                              ? `rapporté${accordObjet(o.objet)} par ${p.nom}`
                               : `chez ${p.nom}`;
                           return (
                             <span
