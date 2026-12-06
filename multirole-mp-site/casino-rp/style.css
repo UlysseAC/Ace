@@ -75,8 +75,8 @@ body {
    ciseau sépare les deux chèques. Chacun restant complet, la première ligne
    d'une nouvelle page a bien un trait en haut, ce qu'une bordure portée par
    le conteneur ne donnait pas. */
-/* Une feuille de dix : deux colonnes de cinq. Le découpage en pages est
-   fait dans le document (voir feuillesImprimerie), pas laissé au
+/* Une feuille de quatorze : deux colonnes de sept. Le découpage en pages
+   est fait dans le document (voir feuillesImprimerie), pas laissé au
    navigateur — Safari coupait au milieu d'un chèque. */
 .page-cheques {
   display: flex;
@@ -164,13 +164,16 @@ body {
   }
 
   /* La hauteur est en millimètres, pas en pixels : c'est elle qui fait les
-     cinq rangées. La zone imprimable fait 297 − 2 × 8 = 281 mm, mais
+     sept rangées. La zone imprimable fait 297 − 2 × 8 = 281 mm, mais
      certains navigateurs — Safari sur iPad — ajoutent leur propre en-tête
-     et leur pied de page par-dessus nos marges. Cinq chèques de 52 mm en
-     occupent 260 : il reste vingt millimètres de jeu pour cette fantaisie,
-     et plus rien ne déborde sur la feuille suivante. */
+     et leur pied de page par-dessus nos marges. Sept chèques de 36 mm en
+     occupent 252 : il reste près de trente millimètres de jeu pour cette
+     fantaisie, et plus rien ne déborde sur la feuille suivante.
+
+     Pas moins de 36 : à 30 mm, la ligne « Code » passe sous le bord et se
+     fait rogner. Un chèque sans son code ne vaut rien. */
   .cheque-a-decouper {
-    height: 52mm !important;
+    height: 36mm !important;
     break-inside: avoid;
     page-break-inside: avoid;
   }

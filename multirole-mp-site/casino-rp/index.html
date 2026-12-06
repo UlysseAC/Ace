@@ -3618,10 +3618,15 @@
          * suivante — et le compte de pages explose, puisque chaque feuille
          * en porte sept au lieu de dix.
          *
-         * On groupe donc dix papiers par feuille, et chaque feuille force
+         * On groupe donc les papiers par feuille, et chaque feuille force
          * la coupure après elle. Le navigateur n'a plus rien à décider.
+         *
+         * Quatorze par feuille : deux colonnes de sept chèques de 36 mm.
+         * Ils étaient à 56, hauts et vides — on en tire maintenant un tiers
+         * de pages en moins. Pas plus serré pour autant : à 30 mm la ligne
+         * « Code » se fait rogner, et un chèque sans son code ne vaut rien.
          */
-        const PAR_FEUILLE = 10;
+        const PAR_FEUILLE = 14;
         const feuillesImprimerie = [];
         for (let i = 0; i < chequesImprimerie.length; i += PAR_FEUILLE)
           feuillesImprimerie.push(
@@ -12706,7 +12711,7 @@
                           // trait de découpe reste.
                           padding: fondCheque ? 0 : "12px",
                           border: "2px solid #000",
-                          height: "160px",
+                          height: "136px",
                           overflow: "hidden",
                           display: fondCheque ? "block" : "flex",
                           flexDirection: "column",
