@@ -14955,27 +14955,12 @@
                       {/* OPTION 2 : LES BOUTONS DE DISTRIBUTION */}
                       {/* Une partie enregistrée avant la suppression du scanner
                           caméra peut encore porter l'ancienne valeur "real" :
-                          tout ce qui n'est pas "disabled" affiche les boutons. */}
-                      {configGlobale.modeScanneur === "disabled" &&
-                        !configBookmaker.modeSimulation && (
-                        <div
-                          style={{
-                            background: "#3E2723",
-                            border: "1px solid #8D6E63",
-                            borderRadius: "8px",
-                            padding: "12px 14px",
-                            marginBottom: "20px",
-                            color: "#D7CCC8",
-                            fontSize: "0.9rem",
-                            textAlign: "left"
-                          }}
-                        >
-                          🚫 Les boutons de distribution sont masqués. Tout
-                          passe par les codes imprimés — chèques de mission
-                          comme cartes. L'organisateur remet les boutons dans
-                          l'Admin, « Distribution des cartes à la borne ».
-                        </div>
-                      )}
+                          tout ce qui n'est pas "disabled" affiche les boutons.
+
+                          Masqués, ils ne laissent rien derrière eux : l'écran
+                          du joueur n'a pas à expliquer un réglage de
+                          l'organisateur, ni à annoncer qu'il existe un mode où
+                          l'on se sert tout seul. */}
                       {(configGlobale.modeScanneur !== "disabled" ||
                         configBookmaker.modeSimulation) && (
                         <div
