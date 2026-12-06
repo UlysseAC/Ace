@@ -63,20 +63,38 @@
       // vérifier que le bouton revient bien ensuite.
       const DELAI_CARTE_SIMULATION_SEC = 10;
 
+      /*
+       * Combien de minutes une carte doit mûrir en main.
+       *
+       * Trois niveaux, du plus précis au plus général : « jouable dès le
+       * scan » coupe court, sinon le délai propre à la carte s'il en a un,
+       * sinon le délai commun de la configuration. Une case laissée vide
+       * suit donc le réglage général, et le jour où on le change, toutes
+       * celles qui n'ont rien dit suivent.
+       */
+      const minutesCarte = (modele, cfg) => {
+        if ((modele || {}).delaiAvantUsage === false) return 0;
+        const propre = (modele || {}).delaiMin;
+        if (propre === undefined || propre === null || propre === "")
+          return Math.max(
+            0,
+            nombreSur((cfg || {}).delaiCarteMin, DELAI_CARTE_DEFAUT)
+          );
+        return Math.max(0, Math.round(nombreSur(propre, 0)));
+      };
+
       const attenteCarte = (carte, cartes, cfg, simulation) => {
         // On lit le réglage sur la carte du jeu, pas sur la copie posée dans
         // le deck : décocher la case dans l'admin libère aussitôt les cartes
         // déjà distribuées.
         const modele =
           (cartes || []).find((x) => x.id === (carte || {}).id) || carte || {};
-        // Une carte réglée sur « jouable dès le scan » le reste, même en
-        // simulation : le raccourci ne rallonge jamais une attente.
-        if (modele.delaiAvantUsage === false) return 0;
+        const minutes = minutesCarte(modele, cfg);
+        // Une carte jouable tout de suite le reste, même en simulation : le
+        // raccourci ne rallonge jamais une attente.
+        if (minutes <= 0) return 0;
         if (simulation) return DELAI_CARTE_SIMULATION_SEC * 1000;
-        return (
-          Math.max(0, nombreSur((cfg || {}).delaiCarteMin, DELAI_CARTE_DEFAUT)) *
-          60000
-        );
+        return minutes * 60000;
       };
 
       // Ce qu'il reste à patienter, en millisecondes. Zéro = jouable.
@@ -10431,6 +10449,27 @@
                           reprendreLaSoiree();
                           return;
                         }
+                        /*
+                         * On demande confirmation.
+                         *
+                         * Le bouton est à deux centimètres de « Démarrer la
+                         * soirée », sur une tablette, dans une salle bruyante.
+                         * Et une pause ne se voit pas tout de suite : elle
+                         * fige l'horloge, donc les blocs n'avancent plus, les
+                         * projets n'ouvrent pas et les courses n'arrivent
+                         * jamais. On préfère un clic de plus à une soirée
+                         * gelée sans que personne comprenne pourquoi.
+                         */
+                        if (
+                          !window.confirm(
+                            "Tout mettre en pause ?\n\n" +
+                              "Courses, blocs d'investissement, paradis " +
+                              "fiscal et temps de garde des cartes s'arrêtent " +
+                              "tous. Tant que la pause dure, aucune course ne " +
+                              "part et aucun projet n'ouvre."
+                          )
+                        )
+                          return;
                         setPauseSoiree({ depuis: Date.now() });
                       }}
                       style={{
@@ -15986,38 +16025,99 @@
                         }}
                       />
                       {/* Certaines cartes doivent mûrir en main, d'autres
-                          se jouent tout de suite. Le délai lui-même se règle
-                          une fois pour toutes dans la configuration
-                          globale. */}
-                      <label
+                          se jouent tout de suite — et le temps de garde
+                          n'est pas le même pour toutes. Chacune a donc le
+                          sien ; laissé vide, c'est celui de la
+                          configuration globale qui s'applique. */}
+                      <div
                         style={{
                           display: "flex",
                           alignItems: "center",
-                          gap: "8px",
-                          fontSize: "0.8rem",
-                          color: c.delaiAvantUsage === false ? "#81C784" : "#FFC107"
+                          gap: "10px",
+                          flexWrap: "wrap",
+                          fontSize: "0.8rem"
                         }}
                       >
-                        <input
-                          type="checkbox"
-                          checked={c.delaiAvantUsage !== false}
-                          onChange={(e) =>
-                            setCartesJeu(
-                              cartesJeu.map((x, i) =>
-                                i === idx
-                                  ? { ...x, delaiAvantUsage: e.target.checked }
-                                  : x
+                        <label
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "8px",
+                            color:
+                              c.delaiAvantUsage === false
+                                ? "#81C784"
+                                : "#FFC107"
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={c.delaiAvantUsage === false}
+                            onChange={(e) =>
+                              setCartesJeu(
+                                cartesJeu.map((x, i) =>
+                                  i === idx
+                                    ? {
+                                        ...x,
+                                        delaiAvantUsage: !e.target.checked
+                                      }
+                                    : x
+                                )
                               )
-                            )
-                          }
-                        />
-                        {c.delaiAvantUsage === false
-                          ? "Jouable dès le scan"
-                          : `À garder ${nombreSur(
-                              configGlobale.delaiCarteMin,
-                              DELAI_CARTE_DEFAUT
-                            )} min en main avant de pouvoir la jouer`}
-                      </label>
+                            }
+                          />
+                          Jouable dès le scan
+                        </label>
+                        {c.delaiAvantUsage !== false && (
+                          <label
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "6px",
+                              color: "#FFC107"
+                            }}
+                          >
+                            À garder
+                            <ChampSaisie
+                              type="number"
+                              min="0"
+                              value={
+                                c.delaiMin === undefined || c.delaiMin === null
+                                  ? ""
+                                  : c.delaiMin
+                              }
+                              placeholder={String(
+                                nombreSur(
+                                  configGlobale.delaiCarteMin,
+                                  DELAI_CARTE_DEFAUT
+                                )
+                              )}
+                              onChange={(e) =>
+                                setCartesJeu(
+                                  cartesJeu.map((x, i) =>
+                                    i === idx
+                                      ? {
+                                          ...x,
+                                          delaiMin:
+                                            e.target.value === ""
+                                              ? null
+                                              : Number(e.target.value)
+                                        }
+                                      : x
+                                  )
+                                )
+                              }
+                              aria-label={"Temps de garde de " + c.nom}
+                              style={{ width: "70px", padding: "4px 6px" }}
+                            />
+                            min en main
+                            <span style={{ color: "#777" }}>
+                              {c.delaiMin === undefined || c.delaiMin === null
+                                ? "(vide = le réglage commun)"
+                                : ""}
+                            </span>
+                          </label>
+                        )}
+                      </div>
                       <label style={{ fontSize: "0.75rem", color: "#aaa" }}>
                         Phrase pour l'écran de la salle, à l'activation
                       </label>
