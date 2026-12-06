@@ -75,7 +75,17 @@ body {
    ciseau sépare les deux chèques. Chacun restant complet, la première ligne
    d'une nouvelle page a bien un trait en haut, ce qu'une bordure portée par
    le conteneur ne donnait pas. */
+/* Une feuille de dix : deux colonnes de cinq. Le découpage en pages est
+   fait dans le document (voir feuillesImprimerie), pas laissé au
+   navigateur — Safari coupait au milieu d'un chèque. */
+.page-cheques {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+}
+
 .cheque-a-decouper {
+  width: 50%;
   margin-bottom: -2px;
 }
 
@@ -139,25 +149,30 @@ body {
     color: black;
   }
 
-  /* Un chèque coupé en deux par un saut de page ruinerait la découpe :
-     la planche doit rester une grille régulière sur chaque feuille.
-
-     La hauteur est donnée en millimètres, pas en pixels : c'est elle qui
-     fait les cinq rangées. La zone imprimable fait 297 − 2 × 8 = 281 mm de
-     haut ; cinq chèques de 56 mm en occupent 280, chevauchements de découpe
-     déduits. */
-  .cheque-a-decouper {
-    height: 56mm !important;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
-  /* Ceinture et bretelles : même si un arrondi venait à décaler la grille,
-     on force la coupure après le dixième. Jamais après le dernier, sinon
-     l'imprimante sort une page blanche. */
-  .cheque-a-decouper:nth-child(10n):not(:last-child) {
+  /* Chaque feuille force la coupure après elle : le navigateur ne choisit
+     plus rien. Jamais après la dernière, sinon l'imprimante sort une page
+     blanche. */
+  .page-cheques {
     break-after: page;
     page-break-after: always;
+    break-inside: avoid;
+  }
+
+  .page-cheques:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  /* La hauteur est en millimètres, pas en pixels : c'est elle qui fait les
+     cinq rangées. La zone imprimable fait 297 − 2 × 8 = 281 mm, mais
+     certains navigateurs — Safari sur iPad — ajoutent leur propre en-tête
+     et leur pied de page par-dessus nos marges. Cinq chèques de 52 mm en
+     occupent 260 : il reste vingt millimètres de jeu pour cette fantaisie,
+     et plus rien ne déborde sur la feuille suivante. */
+  .cheque-a-decouper {
+    height: 52mm !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   /* Les fiches d'acteurs, elles, ne se découpent pas : une personne, une
