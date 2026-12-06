@@ -8107,6 +8107,61 @@
         };
 
         /*
+         * Donner une pièce à un joueur, depuis le guichet.
+         *
+         * Le joueur peut toujours la prendre lui-même en saisissant le code
+         * collé dessous, et le banquier peut saisir ce code pour lui. Mais
+         * le code est sous l'objet, pas dans la main du banquier : quand un
+         * acteur s'est trompé de destinataire, il faut pouvoir rattribuer
+         * la pièce sans courir après l'étiquette.
+         *
+         * Elle arrive « en main », comme si le joueur avait saisi le code :
+         * c'est l'état vrai, il tient la pièce et il lui reste à la
+         * rapporter.
+         */
+        const donnerObjetAuJoueur = (objet) => {
+          const jO = joueurs.find(
+            (j) => String(j.id) === String(idServiAuGuichet)
+          );
+          if (!jO) {
+            alert("Aucun joueur au guichet : la partie n'a aucun compte.");
+            return;
+          }
+          const p0 = porteurDe(objet);
+          if (p0 && String(p0.joueurId) === String(jO.id)) {
+            alert(`${jO.nom} a déjà « ${objet} ».`);
+            return;
+          }
+          if (
+            !window.confirm(
+              p0
+                ? `« ${objet} » est chez ${p0.nom}.\n\n` +
+                    `La donner à ${jO.nom} ? ${p0.nom} la perd.`
+                : `Donner « ${objet} » à ${jO.nom} ?`
+            )
+          )
+            return;
+          noterPorteur(objet, {
+            joueurId: jO.id,
+            nom: jO.nom,
+            quand: new Date().toLocaleTimeString()
+          });
+          setJoueurs((prev) =>
+            prev.map((j) =>
+              String(j.id) === String(jO.id)
+                ? {
+                    ...j,
+                    historique: [
+                      `Objet remis au guichet : ${objet}`,
+                      ...j.historique
+                    ]
+                  }
+                : j
+            )
+          );
+        };
+
+        /*
          * Retirer un objet du compte d'un joueur.
          *
          * Un acteur se trompe de chèque, un joueur encaisse un objet qui
@@ -19759,7 +19814,6 @@
                     rapporte: false
                   }));
                   const tout = [...rapportes, ...tenus];
-                  if (!tout.length) return null;
                   return (
                     <div
                       style={{
@@ -19770,9 +19824,46 @@
                       }}
                     >
                       <div
-                        style={{ fontWeight: "bold", marginBottom: "8px" }}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: "10px",
+                          marginBottom: "8px"
+                        }}
                       >
-                        🏺 Objets de {jO.nom}
+                        <span style={{ fontWeight: "bold" }}>
+                          🏺 Objets de {jO.nom}
+                        </span>
+                        {/* Donner une pièce sans courir après l'étiquette
+                            collée dessous. */}
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value)
+                              donnerObjetAuJoueur(e.target.value);
+                            e.target.value = "";
+                          }}
+                          aria-label="Donner un objet à ce joueur"
+                          style={{
+                            padding: "6px 10px",
+                            background: "#333",
+                            color: "#fff",
+                            border: "1px solid #8D6E63",
+                            borderRadius: "6px"
+                          }}
+                        >
+                          <option value="">➕ Lui donner une pièce…</option>
+                          {SERIE_OBJETS.map((o) => {
+                            const p = porteurDe(o.objet);
+                            return (
+                              <option key={o.code} value={o.objet}>
+                                {o.objet}
+                                {p ? ` — chez ${p.nom}` : " — libre"}
+                              </option>
+                            );
+                          })}
+                        </select>
                       </div>
                       <div
                         style={{
@@ -19781,6 +19872,11 @@
                           gap: "8px"
                         }}
                       >
+                        {!tout.length && (
+                          <span style={{ color: "#777" }}>
+                            Aucun objet pour l'instant.
+                          </span>
+                        )}
                         {tout.map((o, i) => (
                           <div
                             key={o.nom + i}
