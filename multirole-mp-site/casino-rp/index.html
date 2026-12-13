@@ -4631,6 +4631,29 @@
           // lendemain matin.
           nombreSur(pauseSoiree.depuis, 0) >= soireeDebut;
 
+        /*
+         * Et on l'efface pour de bon.
+         *
+         * L'ignorer ne suffit pas : la ligne reste en base, et la pause
+         * ressuscite à chaque chargement — c'est très exactement « elle se
+         * met en pause toute seule ». Un écran resté sur une ancienne
+         * version, lui, n'a pas cette règle et la croit vraie.
+         *
+         * Le ménage ne part que sur deux certitudes : une soirée démarrée,
+         * et une pause qui lui est antérieure. Tant que l'heure de
+         * démarrage n'est pas arrivée de la base, elle vaut zéro et on ne
+         * touche à rien — on n'efface jamais sur une information
+         * incomplète.
+         */
+        React.useEffect(() => {
+          if (
+            pauseSoiree &&
+            soireeDebut &&
+            nombreSur(pauseSoiree.depuis, 0) < soireeDebut
+          )
+            setPauseSoiree(null);
+        }, [pauseSoiree, soireeDebut]);
+
         // En pause, l'heure du jeu se fige à l'instant où l'on a appuyé :
         // courses, blocs, échéances de projets, durée du paradis fiscal et
         // temps de garde des cartes s'arrêtent tous d'un coup, puisqu'ils
