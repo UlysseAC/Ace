@@ -2537,6 +2537,253 @@
         </g>
       );
 
+      // ================= LA ROULETTE =================
+
+      /*
+       * Roulette européenne : un seul zéro, trente-sept cases, dans l'ordre
+       * réel du cylindre. L'ordre compte pour le dessin : c'est lui qui fait
+       * qu'un rouge et un noir se succèdent presque toujours, et c'est à lui
+       * qu'on amène la case gagnante sous le repère à la fin du tour.
+       */
+      const ORDRE_ROULETTE = [
+        0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10,
+        5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26
+      ];
+      const ROUGES_ROULETTE = [
+        1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36
+      ];
+      const couleurRoulette = (n) =>
+        Number(n) === 0
+          ? "vert"
+          : ROUGES_ROULETTE.indexOf(Number(n)) >= 0
+            ? "rouge"
+            : "noir";
+      const TEINTE_ROULETTE = { rouge: "#C62828", noir: "#1A1A1A", vert: "#1B5E20" };
+      const NOM_COULEUR_ROULETTE = { rouge: "Rouge", noir: "Noir", vert: "Zéro" };
+      // La bille tourne onze secondes : assez pour que la table lève les yeux,
+      // trop court pour qu'on s'ennuie entre deux tours.
+      const DUREE_ROULETTE_MS = 11000;
+
+      /*
+       * Les six familles de mises courantes. « rapport » est ce que le joueur
+       * récupère EN TOUT pour un jeton misé : la mise a déjà quitté sa pile au
+       * moment où on la pose, donc un plein à 36 lui rend bien trente-cinq
+       * fois sa mise en bénéfice, comme dans un vrai casino.
+       */
+      const FAMILLES_MISES = [
+        { type: "plein", libelle: "Plein (un numéro)", rapport: 36, choix: null },
+        {
+          type: "couleur",
+          libelle: "Rouge / Noir",
+          rapport: 2,
+          choix: [
+            { v: "rouge", l: "Rouge" },
+            { v: "noir", l: "Noir" }
+          ]
+        },
+        {
+          type: "parite",
+          libelle: "Pair / Impair",
+          rapport: 2,
+          choix: [
+            { v: "pair", l: "Pair" },
+            { v: "impair", l: "Impair" }
+          ]
+        },
+        {
+          type: "moitie",
+          libelle: "Manque / Passe",
+          rapport: 2,
+          choix: [
+            { v: "manque", l: "Manque (1-18)" },
+            { v: "passe", l: "Passe (19-36)" }
+          ]
+        },
+        {
+          type: "douzaine",
+          libelle: "Douzaine",
+          rapport: 3,
+          choix: [
+            { v: "1", l: "1re douzaine (1-12)" },
+            { v: "2", l: "2e douzaine (13-24)" },
+            { v: "3", l: "3e douzaine (25-36)" }
+          ]
+        },
+        {
+          type: "colonne",
+          libelle: "Colonne",
+          rapport: 3,
+          choix: [
+            { v: "1", l: "1re colonne (1, 4, 7…)" },
+            { v: "2", l: "2e colonne (2, 5, 8…)" },
+            { v: "3", l: "3e colonne (3, 6, 9…)" }
+          ]
+        }
+      ];
+      const familleMise = (type) =>
+        FAMILLES_MISES.find((f) => f.type === type) || FAMILLES_MISES[0];
+
+      const libelleMise = (mise) => {
+        const f = familleMise((mise || {}).type);
+        if (f.type === "plein") return "Plein " + (mise || {}).valeur;
+        const c = (f.choix || []).find(
+          (x) => String(x.v) === String((mise || {}).valeur)
+        );
+        return c ? c.l : f.libelle;
+      };
+
+      /*
+       * Le zéro rafle tout : aucune chance simple, aucune douzaine ni colonne
+       * ne passe quand il sort. C'est la règle de la maison, et c'est elle qui
+       * paie les frais de la soirée.
+       */
+      const miseGagnante = (mise, n) => {
+        const num = Number(n);
+        if (!Number.isFinite(num)) return false;
+        const v = (mise || {}).valeur;
+        switch ((mise || {}).type) {
+          case "plein":
+            return Number(v) === num;
+          case "couleur":
+            return num !== 0 && couleurRoulette(num) === String(v);
+          case "parite":
+            return num !== 0 && (num % 2 === 0 ? "pair" : "impair") === String(v);
+          case "moitie":
+            return num !== 0 && (num <= 18 ? "manque" : "passe") === String(v);
+          case "douzaine":
+            return num !== 0 && Math.ceil(num / 12) === Number(v);
+          case "colonne":
+            return num !== 0 && ((num - 1) % 3) + 1 === Number(v);
+          default:
+            return false;
+        }
+      };
+
+      const gainMise = (mise, n) =>
+        miseGagnante(mise, n)
+          ? Math.round(
+              nombreSur((mise || {}).montant, 0) * familleMise((mise || {}).type).rapport
+            )
+          : 0;
+
+      // Dessin du cylindre : tout est tracé dans un carré de 120, centre en
+      // (60, 60), angles comptés depuis le haut dans le sens des aiguilles.
+      const pointRoue = (r, deg) => {
+        const a = ((deg - 90) * Math.PI) / 180;
+        return [60 + r * Math.cos(a), 60 + r * Math.sin(a)];
+      };
+      const secteurRoue = (r1, r2, a0, a1) => {
+        const [x0, y0] = pointRoue(r2, a0);
+        const [x1, y1] = pointRoue(r2, a1);
+        const [x2, y2] = pointRoue(r1, a1);
+        const [x3, y3] = pointRoue(r1, a0);
+        return `M ${x0} ${y0} A ${r2} ${r2} 0 0 1 ${x1} ${y1} L ${x2} ${y2} A ${r1} ${r1} 0 0 0 ${x3} ${y3} Z`;
+      };
+
+      /*
+       * Le cylindre et la bille tournent en sens inverse et ralentissent sur
+       * deux freins différents, comme à la table. Le numéro n'est pas tiré
+       * ici : il est écrit dans l'état partagé au moment du lancer, et
+       * l'animation ne fait que l'amener sous le repère. Un écran qui se
+       * rallume en plein tour rattrape donc la bille au bon endroit.
+       */
+      function RoueRoulette({ numero, depart }) {
+        const [t, setT] = React.useState(1);
+
+        React.useEffect(() => {
+          if (!depart) {
+            setT(1);
+            return;
+          }
+          let brut;
+          const pas = () => {
+            const avance = Math.min(
+              1,
+              Math.max(0, (Date.now() - depart) / DUREE_ROULETTE_MS)
+            );
+            setT(avance);
+            if (avance < 1) brut = requestAnimationFrame(pas);
+          };
+          pas();
+          return () => cancelAnimationFrame(brut);
+        }, [depart]);
+
+        const n = Number.isFinite(Number(numero)) ? Number(numero) : 0;
+        const pasAngle = 360 / ORDRE_ROULETTE.length;
+        const centre = Math.max(0, ORDRE_ROULETTE.indexOf(n)) * pasAngle;
+        // Freins : cubique pour le cylindre, quartique pour la bille, qui
+        // s'arrête donc plus sèchement. Les deux finissent pile en haut.
+        const rotation = (1 - Math.pow(1 - t, 3)) * (360 * 4 - centre);
+        const angleBille = -(1 - Math.pow(1 - t, 4)) * 360 * 7;
+        // La bille quitte la piste extérieure sur le dernier tiers et tombe
+        // dans la case.
+        const chute = Math.min(1, Math.max(0, (t - 0.68) / 0.32));
+        const [bx, by] = pointRoue(53 - 10 * chute, angleBille);
+
+        return (
+          <svg
+            viewBox="0 0 120 120"
+            style={{ width: "100%", height: "auto", display: "block" }}
+          >
+            <circle cx="60" cy="60" r="59.5" fill="#4E342E" />
+            <circle cx="60" cy="60" r="57.5" fill="#3E2723" />
+            <g transform={`rotate(${rotation} 60 60)`}>
+              {ORDRE_ROULETTE.map((num, i) => (
+                <g key={num}>
+                  <path
+                    d={secteurRoue(
+                      30,
+                      56,
+                      i * pasAngle - pasAngle / 2,
+                      i * pasAngle + pasAngle / 2
+                    )}
+                    fill={TEINTE_ROULETTE[couleurRoulette(num)]}
+                    stroke="#D7CCC8"
+                    strokeWidth="0.25"
+                  />
+                  <text
+                    x="60"
+                    y="20.5"
+                    transform={`rotate(${i * pasAngle} 60 60)`}
+                    textAnchor="middle"
+                    fontSize="4.8"
+                    fontWeight="bold"
+                    fill="#fff"
+                  >
+                    {num}
+                  </text>
+                </g>
+              ))}
+              {/* Les croisillons du moyeu : sans eux, le cylindre a l'air
+                  immobile quand il tourne. */}
+              {[0, 90, 180, 270].map((a) => (
+                <rect
+                  key={a}
+                  x="59"
+                  y="30"
+                  width="2"
+                  height="30"
+                  fill="#8D6E63"
+                  transform={`rotate(${a} 60 60)`}
+                />
+              ))}
+            </g>
+            <circle cx="60" cy="60" r="18" fill="#5D4037" />
+            <circle cx="60" cy="60" r="11" fill="#8D6E63" />
+            <circle
+              cx={bx}
+              cy={by}
+              r="3.4"
+              fill="#FFFFFF"
+              stroke="#9E9E9E"
+              strokeWidth="0.4"
+            />
+            {/* Le repère : la case qui s'arrête dessous est la gagnante. */}
+            <path d="M 60 3 L 55 13 L 65 13 Z" fill="#FFD54F" />
+          </svg>
+        );
+      }
+
       function PisteCourse({ numero, chevaux, cfg, depart, compact, herbes }) {
         const [t, setT] = React.useState(0);
         const [changements, setChangements] = React.useState({});
@@ -3390,6 +3637,22 @@
           { id: "roulette", nom: "Roulette", parisAutorises: true }
         ]);
 
+        /*
+         * Le tour de roulette en cours, partagé par tous les appareils : les
+         * mises posées par le croupier, l'instant du lancer et le numéro
+         * sorti. Le numéro est tiré une seule fois, par l'appareil qui lance,
+         * et écrit ici : l'écran de la table ne fait ensuite que l'amener
+         * sous le repère, et une tablette qui se rallume en plein tour
+         * retrouve la bille au bon endroit.
+         */
+        const [rouletteEtat, setRouletteEtat] = useEtatPartage("roulette", {
+          tour: 1,
+          mises: [],
+          depart: null,
+          numero: null,
+          derniers: []
+        });
+
         const jeuNomme = (nom) =>
           (jeuxCroupier || []).find(
             (x) => String(x.nom).toLowerCase() === String(nom || "").toLowerCase()
@@ -3525,6 +3788,14 @@
         // adresser l'alerte quand un pari est pris sur un de ses joueurs.
         const [croupierIdentifie, setCroupierIdentifie] = React.useState("");
         const [saisieNumeroCroupier, setSaisieNumeroCroupier] = React.useState("");
+
+        // Le bulletin de mise en cours de saisie à la roulette : il ne
+        // concerne que la tablette du croupier, rien à partager.
+        const [miseJoueurId, setMiseJoueurId] = React.useState("");
+        const [miseType, setMiseType] = React.useState("couleur");
+        const [miseValeur, setMiseValeur] = React.useState("rouge");
+        const [miseMontant, setMiseMontant] = React.useState("");
+        const [panneauMises, setPanneauMises] = React.useState(false);
 
         // États Banquier & Boutique
         const [joueurASupprimer, setJoueurASupprimer] = React.useState(null);
@@ -4369,6 +4640,9 @@
           // Sans ça, la course lancée à la main pendant la partie précédente
           // survivrait à la remise à zéro, avec son numéro.
           setCourseManuelle(null);
+          // Le tapis de la roulette : les mises de la partie précédente n'ont
+          // plus de jetons derrière elles, elles n'ont rien à y faire.
+          setRouletteEtat({ tour: 1, mises: [], depart: null, numero: null, derniers: [] });
           setVitrine({ mode: "accueil" });
           // Les six objets retournent chez leurs acteurs : les étiquettes
           // collées dessus redeviennent libres, comme le reste du papier.
@@ -7741,6 +8015,159 @@
           ? String(joueurCroupierId)
           : String((joueurs[0] || {}).id || "");
 
+        /*
+         * ===== LA ROULETTE =====
+         * Le joueur mise avec les jetons achetés au guichet, exactement comme
+         * au blackjack : la mise quitte sa pile dès qu'elle est posée, et ses
+         * gains y reviennent. Il repasse ensuite au guichet pour les
+         * rendre en argent. Le croupier ne touche jamais au solde.
+         */
+        const miseRetiree = (mises, ref) =>
+          (mises || []).filter((m) => String(m.ref) !== String(ref));
+
+        const rendreJetons = (joueurId, montant, ligne) => {
+          if (montant <= 0) return;
+          setJoueurs((prev) =>
+            prev.map((j) =>
+              String(j.id) === String(joueurId)
+                ? {
+                    ...j,
+                    jetonsEnJeu: nombreSur(j.jetonsEnJeu, 0) + montant,
+                    historique: ligne ? [ligne, ...j.historique] : j.historique
+                  }
+                : j
+            )
+          );
+        };
+
+        const poserLaMise = () => {
+          const etat = rouletteEtat || {};
+          if (etat.depart) {
+            alert("Rien ne va plus : la bille est déjà lancée.");
+            return;
+          }
+          const jM = joueurs.find((x) => String(x.id) === String(miseJoueurId));
+          if (!jM) {
+            alert("Choisissez le joueur qui mise.");
+            return;
+          }
+          const montant = Math.round(nombreSur(miseMontant, 0));
+          if (montant <= 0) {
+            alert("Saisissez le montant de la mise.");
+            return;
+          }
+          const dispo = nombreSur(jM.jetonsEnJeu, 0);
+          if (montant > dispo) {
+            alert(
+              `${jM.nom} n'a que ${dispo}$ de jetons devant lui. Il doit en acheter au guichet avant de miser.`
+            );
+            return;
+          }
+          const f = familleMise(miseType);
+          let valeur = miseValeur;
+          if (f.type === "plein") {
+            const num = Math.round(nombreSur(miseValeur, -1));
+            if (!(num >= 0 && num <= 36)) {
+              alert("Le numéro va de 0 à 36.");
+              return;
+            }
+            valeur = num;
+          } else if (!(f.choix || []).some((c) => String(c.v) === String(valeur))) {
+            alert("Choisissez sur quoi la mise est posée.");
+            return;
+          }
+          setJoueurs((prev) =>
+            prev.map((x) =>
+              String(x.id) === String(jM.id)
+                ? { ...x, jetonsEnJeu: nombreSur(x.jetonsEnJeu, 0) - montant }
+                : x
+            )
+          );
+          setRouletteEtat((prec) => {
+            const p = prec || {};
+            return {
+              ...p,
+              tour: nombreSur(p.tour, 1),
+              mises: [
+                ...(p.mises || []),
+                {
+                  ref: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                  joueurId: String(jM.id),
+                  nom: jM.nom,
+                  type: f.type,
+                  valeur,
+                  montant
+                }
+              ]
+            };
+          });
+          setMiseMontant("");
+        };
+
+        // Le croupier s'est trompé de case : on rend les jetons et la mise
+        // disparaît du tapis. Impossible une fois la bille lancée.
+        const retirerLaMise = (ref) => {
+          const etat = rouletteEtat || {};
+          if (etat.depart) return;
+          const m = (etat.mises || []).find((x) => String(x.ref) === String(ref));
+          if (!m) return;
+          rendreJetons(m.joueurId, nombreSur(m.montant, 0), null);
+          setRouletteEtat({ ...etat, mises: miseRetiree(etat.mises, ref) });
+        };
+
+        const lancerLaBille = () => {
+          const etat = rouletteEtat || {};
+          if (etat.depart) return;
+          if (
+            !(etat.mises || []).length &&
+            !window.confirm("Aucune mise n'est posée. Lancer la bille quand même ?")
+          )
+            return;
+          setRouletteEtat({
+            ...etat,
+            tour: nombreSur(etat.tour, 1),
+            depart: Date.now(),
+            numero: Math.floor(Math.random() * ORDRE_ROULETTE.length)
+          });
+        };
+
+        /*
+         * Le règlement est demandé par le croupier, comme à une vraie table :
+         * la bille s'arrête, il annonce, il paie, il ramasse. Un seul appareil
+         * appuie, donc personne n'est payé deux fois.
+         */
+        const reglerLaRoulette = () => {
+          const etat = rouletteEtat || {};
+          const n = Number(etat.numero);
+          if (!etat.depart || !Number.isFinite(n)) return;
+          const gains = {};
+          (etat.mises || []).forEach((m) => {
+            const g = gainMise(m, n);
+            if (g > 0) gains[String(m.joueurId)] = (gains[String(m.joueurId)] || 0) + g;
+          });
+          setJoueurs((prev) =>
+            prev.map((j) => {
+              const g = gains[String(j.id)];
+              if (!g) return j;
+              return {
+                ...j,
+                jetonsEnJeu: nombreSur(j.jetonsEnJeu, 0) + g,
+                historique: [
+                  `Roulette : le ${n} sort, ${g}$ de jetons gagnés`,
+                  ...j.historique
+                ]
+              };
+            })
+          );
+          setRouletteEtat({
+            tour: nombreSur(etat.tour, 1) + 1,
+            mises: [],
+            depart: null,
+            numero: null,
+            derniers: [n, ...(etat.derniers || [])].slice(0, 14)
+          });
+        };
+
         const actionCroupierCalcul = (typeOp) => {
           const jC = joueurs.find(
             (j) => String(j.id) === String(idServiAuCroupier)
@@ -9375,6 +9802,11 @@
                         cle: "affichageCalme",
                         libelle: "📺 Écran sans les courses",
                         couleur: "#1565C0"
+                      },
+                      {
+                        cle: "roulette",
+                        libelle: "🎡 Roulette",
+                        couleur: "#C62828"
                       }
                     ]
                   },
@@ -18612,6 +19044,431 @@
                           </div>
                         );
                       })}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        }
+
+        /*
+         * ===== L'ÉCRAN DE LA TABLE DE ROULETTE =====
+         * Une tablette posée devant les joueurs : la bille d'un côté, le tapis
+         * des mises de l'autre. Le croupier ouvre le panneau de saisie sur ce
+         * même écran pour poser les mises, ou le laisse fermé si les mises se
+         * saisissent depuis un autre appareil — les deux lisent le même tour.
+         */
+        if (interfaceActive === "roulette") {
+          const etatR = rouletteEtat || {};
+          const misesR = etatR.mises || [];
+          const lanceR = !!etatR.depart;
+          const billeArretee =
+            lanceR && horloge - nombreSur(etatR.depart, 0) >= DUREE_ROULETTE_MS;
+          const numeroR = Number(etatR.numero);
+          const numeroAffiche = lanceR ? etatR.numero : (etatR.derniers || [])[0];
+          const totalMises = misesR.reduce(
+            (t, m) => t + nombreSur(m.montant, 0),
+            0
+          );
+          const familleChoisie = familleMise(miseType);
+          const joueursAuTapis = joueursActifs.filter(
+            (j) => nombreSur(j.jetonsEnJeu, 0) > 0
+          );
+          // Mises regroupées par joueur : c'est comme ça que le croupier
+          // paie, pile par pile.
+          const gainsParJoueur = {};
+          if (billeArretee)
+            misesR.forEach((m) => {
+              const g = gainMise(m, numeroR);
+              if (g > 0)
+                gainsParJoueur[String(m.joueurId)] =
+                  (gainsParJoueur[String(m.joueurId)] || 0) + g;
+            });
+
+          return (
+            <div
+              style={{
+                minHeight: "100vh",
+                width: "100vw",
+                background: "#0B1A12",
+                color: "#fff",
+                padding: "16px"
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "12px",
+                  flexWrap: "wrap",
+                  marginBottom: "14px"
+                }}
+              >
+                <h1 style={{ margin: 0, fontSize: "1.6rem", color: "#FFD54F" }}>
+                  🎡 Roulette
+                </h1>
+                <span style={{ color: "#9E9E9E" }}>
+                  Tour n°{nombreSur(etatR.tour, 1)}
+                </span>
+                <div style={{ flex: 1 }} />
+                <button
+                  onClick={() => setPanneauMises(!panneauMises)}
+                  className="checkbox-btn"
+                  style={{
+                    width: "auto",
+                    padding: "8px 14px",
+                    background: panneauMises ? "#9C27B0" : "#333"
+                  }}
+                >
+                  🎲 {panneauMises ? "Masquer" : "Mises"}
+                </button>
+                <button
+                  onClick={() => setInterfaceActive("menu")}
+                  className="checkbox-btn"
+                  style={{ width: "auto", padding: "8px 14px" }}
+                >
+                  Retour
+                </button>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  gap: "20px",
+                  flexWrap: "wrap",
+                  alignItems: "flex-start"
+                }}
+              >
+                {/* ---- Le cylindre ---- */}
+                <div style={{ flex: "1 1 320px", maxWidth: "460px" }}>
+                  <RoueRoulette numero={numeroAffiche} depart={etatR.depart} />
+
+                  <div style={{ textAlign: "center", marginTop: "12px" }}>
+                    {billeArretee ? (
+                      <div>
+                        <div
+                          style={{
+                            display: "inline-block",
+                            background: TEINTE_ROULETTE[couleurRoulette(numeroR)],
+                            border: "3px solid #FFD54F",
+                            borderRadius: "14px",
+                            padding: "10px 26px",
+                            fontSize: "2.6rem",
+                            fontWeight: "bold"
+                          }}
+                        >
+                          {numeroR}
+                        </div>
+                        <div style={{ color: "#FFD54F", marginTop: "8px" }}>
+                          {NOM_COULEUR_ROULETTE[couleurRoulette(numeroR)]}
+                          {numeroR !== 0
+                            ? ` · ${numeroR % 2 === 0 ? "Pair" : "Impair"} · ${
+                                numeroR <= 18 ? "Manque" : "Passe"
+                              }`
+                            : ""}
+                        </div>
+                      </div>
+                    ) : lanceR ? (
+                      <div style={{ fontSize: "1.4rem", color: "#EF5350" }}>
+                        🚫 Rien ne va plus
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: "1.4rem", color: "#66BB6A" }}>
+                        ✅ Faites vos jeux
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Les derniers numéros : la table les regarde toujours, même
+                      si ça ne sert strictement à rien. */}
+                  {(etatR.derniers || []).length > 0 && (
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "5px",
+                        flexWrap: "wrap",
+                        justifyContent: "center",
+                        marginTop: "14px"
+                      }}
+                    >
+                      {(etatR.derniers || []).map((d, i) => (
+                        <span
+                          key={i}
+                          style={{
+                            background: TEINTE_ROULETTE[couleurRoulette(d)],
+                            borderRadius: "6px",
+                            padding: "3px 8px",
+                            fontSize: "0.85rem",
+                            opacity: 1 - i * 0.05
+                          }}
+                        >
+                          {d}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* ---- Le tapis ---- */}
+                <div style={{ flex: "1 1 300px" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      color: "#9E9E9E",
+                      marginBottom: "8px"
+                    }}
+                  >
+                    <span>
+                      {misesR.length} mise{misesR.length > 1 ? "s" : ""} sur le tapis
+                    </span>
+                    <strong style={{ color: "#FFD54F" }}>{totalMises}$</strong>
+                  </div>
+
+                  {misesR.length === 0 && (
+                    <p style={{ color: "#666" }}>
+                      Aucune mise. Les joueurs misent avec les jetons achetés au
+                      guichet.
+                    </p>
+                  )}
+
+                  {misesR.map((m) => {
+                    const gagne = billeArretee && miseGagnante(m, numeroR);
+                    const g = billeArretee ? gainMise(m, numeroR) : 0;
+                    return (
+                      <div
+                        key={m.ref}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "10px",
+                          background: billeArretee
+                            ? gagne
+                              ? "#1B5E20"
+                              : "#311111"
+                            : "#15241B",
+                          border: "1px solid #2E4A38",
+                          borderRadius: "8px",
+                          padding: "8px 10px",
+                          marginBottom: "6px"
+                        }}
+                      >
+                        <div style={{ flex: 1 }}>
+                          <strong>{m.nom}</strong>
+                          <div style={{ color: "#9E9E9E", fontSize: "0.85rem" }}>
+                            {libelleMise(m)} · ×{familleMise(m.type).rapport}
+                          </div>
+                        </div>
+                        <strong>{nombreSur(m.montant, 0)}$</strong>
+                        {billeArretee ? (
+                          <span style={{ color: gagne ? "#A5D6A7" : "#EF9A9A" }}>
+                            {gagne ? `+${g}$` : "perdu"}
+                          </span>
+                        ) : (
+                          <button
+                            onClick={() => retirerLaMise(m.ref)}
+                            className="checkbox-btn"
+                            style={{
+                              width: "auto",
+                              padding: "4px 10px",
+                              background: "#5D4037"
+                            }}
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {billeArretee && (
+                    <div style={{ marginTop: "12px" }}>
+                      {Object.keys(gainsParJoueur).length > 0 ? (
+                        <p style={{ color: "#A5D6A7" }}>
+                          À payer :{" "}
+                          {Object.keys(gainsParJoueur)
+                            .map((id) => {
+                              const jg = joueurs.find(
+                                (x) => String(x.id) === String(id)
+                              );
+                              return `${(jg || {}).nom || id} ${gainsParJoueur[id]}$`;
+                            })
+                            .join(" · ")}
+                        </p>
+                      ) : (
+                        <p style={{ color: "#EF9A9A" }}>
+                          La maison ramasse tout.
+                        </p>
+                      )}
+                      <button
+                        onClick={reglerLaRoulette}
+                        className="checkbox-btn"
+                        style={{ background: "#2E7D32", fontSize: "1.1rem" }}
+                      >
+                        💰 Payer et lancer un nouveau tour
+                      </button>
+                    </div>
+                  )}
+
+                  {!lanceR && (
+                    <button
+                      onClick={lancerLaBille}
+                      className="checkbox-btn"
+                      style={{
+                        background: "#C62828",
+                        fontSize: "1.2rem",
+                        marginTop: "12px"
+                      }}
+                    >
+                      🎡 Lancer la bille
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* ---- Le panneau du croupier ---- */}
+              {panneauMises && (
+                <div
+                  style={{
+                    marginTop: "20px",
+                    background: "#15241B",
+                    border: "2px solid #9C27B0",
+                    borderRadius: "10px",
+                    padding: "14px"
+                  }}
+                >
+                  <h3 style={{ marginTop: 0, color: "#CE93D8" }}>
+                    🎲 Poser une mise
+                  </h3>
+                  {lanceR ? (
+                    <p style={{ color: "#EF9A9A" }}>
+                      La bille est lancée : plus aucune mise jusqu'au règlement
+                      du tour.
+                    </p>
+                  ) : joueursAuTapis.length === 0 ? (
+                    <p style={{ color: "#EF9A9A" }}>
+                      Personne n'a de jetons devant lui. Les joueurs achètent
+                      leurs jetons au guichet du banquier avant de s'asseoir.
+                    </p>
+                  ) : (
+                    <>
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: "10px",
+                          flexWrap: "wrap",
+                          alignItems: "flex-end"
+                        }}
+                      >
+                        <div style={{ flex: "1 1 180px" }}>
+                          <label style={{ color: "#9E9E9E", fontSize: "0.85rem" }}>
+                            Joueur
+                          </label>
+                          <select
+                            aria-label="Joueur qui mise"
+                            value={miseJoueurId}
+                            onChange={(e) => setMiseJoueurId(e.target.value)}
+                            style={{ width: "100%", padding: "10px" }}
+                          >
+                            <option value="">-- Choisir --</option>
+                            {joueursAuTapis.map((j) => (
+                              <option key={j.id} value={j.id}>
+                                {j.nom} — {nombreSur(j.jetonsEnJeu, 0)}$ de jetons
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div style={{ flex: "1 1 180px" }}>
+                          <label style={{ color: "#9E9E9E", fontSize: "0.85rem" }}>
+                            Type de mise
+                          </label>
+                          <select
+                            aria-label="Type de mise"
+                            value={miseType}
+                            onChange={(e) => {
+                              const f = familleMise(e.target.value);
+                              setMiseType(f.type);
+                              setMiseValeur(f.choix ? f.choix[0].v : "0");
+                            }}
+                            style={{ width: "100%", padding: "10px" }}
+                          >
+                            {FAMILLES_MISES.map((f) => (
+                              <option key={f.type} value={f.type}>
+                                {f.libelle} — ×{f.rapport}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div style={{ flex: "1 1 180px" }}>
+                          <label style={{ color: "#9E9E9E", fontSize: "0.85rem" }}>
+                            {familleChoisie.type === "plein"
+                              ? "Numéro (0 à 36)"
+                              : "Sur quoi"}
+                          </label>
+                          {familleChoisie.type === "plein" ? (
+                            <input
+                              aria-label="Sur quoi"
+                              type="number"
+                              min="0"
+                              max="36"
+                              value={miseValeur}
+                              onChange={(e) => setMiseValeur(e.target.value)}
+                              style={{
+                                width: "100%",
+                                padding: "10px",
+                                background: "#0B1A12",
+                                color: "#fff",
+                                border: "1px solid #4E7A5E",
+                                borderRadius: "6px"
+                              }}
+                            />
+                          ) : (
+                            <select
+                              aria-label="Sur quoi"
+                              value={miseValeur}
+                              onChange={(e) => setMiseValeur(e.target.value)}
+                              style={{ width: "100%", padding: "10px" }}
+                            >
+                              {(familleChoisie.choix || []).map((c) => (
+                                <option key={c.v} value={c.v}>
+                                  {c.l}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                        <div style={{ flex: "1 1 140px" }}>
+                          <label style={{ color: "#9E9E9E", fontSize: "0.85rem" }}>
+                            Montant
+                          </label>
+                          <input
+                            aria-label="Montant de la mise"
+                            type="number"
+                            min="1"
+                            value={miseMontant}
+                            onChange={(e) => setMiseMontant(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") poserLaMise();
+                            }}
+                            style={{
+                              width: "100%",
+                              padding: "10px",
+                              background: "#0B1A12",
+                              color: "#fff",
+                              border: "1px solid #4E7A5E",
+                              borderRadius: "6px"
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <button
+                        onClick={poserLaMise}
+                        className="checkbox-btn"
+                        style={{ background: "#9C27B0", marginTop: "12px" }}
+                      >
+                        ➕ Poser la mise
+                      </button>
                     </>
                   )}
                 </div>
